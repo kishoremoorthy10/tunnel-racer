@@ -314,19 +314,34 @@
   }
 
   /**
-   * Spawn an obstacle within the tunnel bounds just above the top of the screen.
+   * Spawn a road obstacle (barrier, block, or traffic cone) within the tunnel bounds.
    */
   function spawnObstacle() {
     const spawnY = -40;
     const bounds = getTunnelBounds(spawnY - scrollOffset);
-    const width = 34 + Math.random() * 28;
-    const height = 24 + Math.random() * 14;
+    const types = ["barrier", "block", "cone"];
+    const type = types[Math.floor(Math.random() * types.length)];
+
+    let width, height;
+    if (type === "barrier") {
+      width = 56 + Math.random() * 26;
+      height = 18;
+    } else if (type === "block") {
+      width = 30 + Math.random() * 14;
+      height = 30 + Math.random() * 14;
+    } else {
+      // Traffic cone
+      width = 20;
+      height = 20;
+    }
+
     const margin = width / 2 + 14;
     const minX = bounds.left + margin;
     const maxX = bounds.right - margin;
     if (maxX <= minX) return;
 
     obstacles.push({
+      type,
       x: minX + Math.random() * (maxX - minX),
       y: spawnY,
       width,
@@ -373,7 +388,7 @@
   }
 
   /**
-   * Draw obstacles only when they enter the illuminated area.
+   * Draw road obstacles (barriers, blocks, and traffic cones) only when illuminated.
    */
   function drawObstacles() {
     for (const obs of obstacles) {
@@ -384,18 +399,51 @@
       ctx.globalAlpha = visibility;
       ctx.translate(obs.x, obs.y);
 
-      // Barrier body
-      ctx.fillStyle = "#f97316";
-      ctx.strokeStyle = "#fde047";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-obs.width / 2, -obs.height / 2, obs.width, obs.height, 4);
-      ctx.fill();
-      ctx.stroke();
+      if (obs.type === "barrier") {
+        // Wide striped road barrier
+        ctx.fillStyle = "#f97316";
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-obs.width / 2, -obs.height / 2, obs.width, obs.height, 4);
+        ctx.fill();
+        ctx.stroke();
 
-      // Hazard stripes
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(-obs.width / 2 + 5, -3, obs.width - 10, 6);
+        // Diagonal/center hazard stripe
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(-obs.width / 2 + 6, -3, obs.width - 12, 6);
+      } else if (obs.type === "block") {
+        // Concrete/metal road block
+        ctx.fillStyle = "#475569";
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-obs.width / 2, -obs.height / 2, obs.width, obs.height, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner bevel highlight
+        ctx.strokeStyle = "rgba(248, 250, 252, 0.25)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-obs.width / 2 + 4, -obs.height / 2 + 4, obs.width - 8, obs.height - 8);
+      } else {
+        // Traffic cone (top-down orange cone with white reflective ring)
+        const r = obs.width / 2;
+        ctx.fillStyle = "#ea580c";
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#f97316";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.restore();
     }
