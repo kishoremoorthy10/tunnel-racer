@@ -142,8 +142,24 @@
     }
 
     for (let i = obstacles.length - 1; i >= 0; i--) {
-      obstacles[i].y += car.speed * dt;
-      if (obstacles[i].y - obstacles[i].height / 2 > LOGICAL_HEIGHT + 40) {
+      const obs = obstacles[i];
+      obs.y += car.speed * dt;
+
+      // Horizontal obstacle movement within tunnel bounds
+      if (obs.vx !== 0) {
+        obs.x += obs.vx * dt;
+        const obsBounds = getTunnelBounds(obs.y - scrollOffset);
+        const halfW = obs.width / 2 + 10;
+        if (obs.x < obsBounds.left + halfW) {
+          obs.x = obsBounds.left + halfW;
+          obs.vx = Math.abs(obs.vx);
+        } else if (obs.x > obsBounds.right - halfW) {
+          obs.x = obsBounds.right - halfW;
+          obs.vx = -Math.abs(obs.vx);
+        }
+      }
+
+      if (obs.y - obs.height / 2 > LOGICAL_HEIGHT + 40) {
         obstacles.splice(i, 1);
       }
     }
@@ -340,12 +356,17 @@
     const maxX = bounds.right - margin;
     if (maxX <= minX) return;
 
+    // Give ~40% of obstacles lateral movement across the road
+    const isMoving = Math.random() < 0.4;
+    const vx = isMoving ? (Math.random() < 0.5 ? -1 : 1) * (45 + Math.random() * 55) : 0;
+
     obstacles.push({
       type,
       x: minX + Math.random() * (maxX - minX),
       y: spawnY,
       width,
       height,
+      vx,
     });
   }
 
