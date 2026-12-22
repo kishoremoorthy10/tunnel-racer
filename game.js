@@ -9,9 +9,13 @@
   const LOGICAL_WIDTH = 800;
   const LOGICAL_HEIGHT = 600;
 
+  const TIME_LIMIT = 60; // seconds
+
   let lastTime = 0;
   let scrollOffset = 0;
   let gameOver = false;
+  let gameOverReason = "";
+  let timeRemaining = TIME_LIMIT;
   let score = 0;
   let distance = 0;
   let avoidedCount = 0;
@@ -124,6 +128,8 @@
 
   function resetGame() {
     gameOver = false;
+    gameOverReason = "";
+    timeRemaining = TIME_LIMIT;
     scrollOffset = 0;
     score = 0;
     distance = 0;
@@ -152,6 +158,7 @@
 
       if (overlapX && overlapY) {
         gameOver = true;
+        gameOverReason = "CRASHED!";
         car.speed = 0;
         car.vx = 0;
         break;
@@ -165,6 +172,16 @@
    */
   function update(dt) {
     if (gameOver) return;
+
+    // Countdown timer
+    timeRemaining = Math.max(0, timeRemaining - dt);
+    if (timeRemaining <= 0) {
+      gameOver = true;
+      gameOverReason = "TIME'S UP!";
+      car.speed = 0;
+      car.vx = 0;
+      return;
+    }
     // Gradual acceleration & braking
     if (keys.up) {
       // Taper acceleration as speed approaches MAX_SPEED for a natural curve
@@ -705,6 +722,20 @@
     ctx.fillStyle = "#94a3b8";
     ctx.font = "12px system-ui, -apple-system, sans-serif";
     ctx.fillText(`DIST: ${Math.floor(distance)}m  |  DODGED: ${avoidedCount}`, LOGICAL_WIDTH - 28, 55);
+
+    // Countdown timer (top-center)
+    const isLowTime = timeRemaining <= 10;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.strokeStyle = isLowTime ? "rgba(239, 68, 68, 0.75)" : "rgba(0, 229, 255, 0.4)";
+    ctx.beginPath();
+    ctx.roundRect(LOGICAL_WIDTH / 2 - 58, 16, 116, 40, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isLowTime ? "#ef4444" : "#f8fafc";
+    ctx.font = "bold 18px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${timeRemaining.toFixed(1)}s`, LOGICAL_WIDTH / 2, 36);
     ctx.restore();
   }
 
@@ -718,11 +749,11 @@
     ctx.fillStyle = "rgba(3, 6, 14, 0.72)";
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    ctx.fillStyle = "#ef4444";
+    ctx.fillStyle = gameOverReason === "TIME'S UP!" ? "#00e5ff" : "#ef4444";
     ctx.font = "bold 44px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("CRASHED!", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 - 36);
+    ctx.fillText(gameOverReason || "CRASHED!", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 - 36);
 
     ctx.fillStyle = "#00e5ff";
     ctx.font = "bold 22px system-ui, -apple-system, sans-serif";
