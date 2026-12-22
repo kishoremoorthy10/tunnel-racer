@@ -736,6 +736,12 @@
     ctx.font = "bold 18px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`${timeRemaining.toFixed(1)}s`, LOGICAL_WIDTH / 2, 36);
+
+    // Game status badge (below timer)
+    const statusText = gameOver ? gameOverReason || "CRASHED!" : "RACING";
+    ctx.fillStyle = gameOver ? "#ef4444" : "#22c55e";
+    ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`STATUS: ${statusText}`, LOGICAL_WIDTH / 2, 68);
     ctx.restore();
   }
 
