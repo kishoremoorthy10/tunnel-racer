@@ -7,7 +7,12 @@
 
   let lastTime = 0;
   let scrollOffset = 0;
-  const SCROLL_SPEED = 260; // pixels per second
+
+  const MIN_SPEED = 120;
+  const MAX_SPEED = 580;
+  const ACCEL = 360;
+  const BRAKE_DECEL = 520;
+  const COAST_DRAG = 140;
 
   // Input state
   const keys = {
@@ -23,8 +28,11 @@
     y: LOGICAL_HEIGHT - 110,
     width: 30,
     height: 52,
-    speedX: 320,
-    speedY: 220,
+    speed: 260, // forward tunnel speed (px/s)
+    vx: 0,      // lateral steering velocity (px/s)
+    steerAccel: 1400,
+    maxSteerSpeed: 340,
+    steerDamping: 8,
     tilt: 0,
   };
 
@@ -97,34 +105,57 @@
    * @param {number} dt - Elapsed time in seconds since the last frame.
    */
   function update(dt) {
-    scrollOffset += SCROLL_SPEED * dt;
+    // Acceleration & braking
+    if (keys.up) {
+      car.speed += ACCEL * dt;
+    } else if (keys.down) {
+      car.speed -= BRAKE_DECEL * dt;
+    } else {
+      // Gentle coasting drag toward a comfortable cruise speed
+      if (car.speed > 260) {
+        car.speed = Math.max(260, car.speed - COAST_DRAG * dt);
+      } else if (car.speed < 260) {
+        car.speed = Math.min(260, car.speed + COAST_DRAG * 0.5 * dt);
+      }
+    }
+    car.speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, car.speed));
+
+    scrollOffset += car.speed * dt;
 
     for (const p of bgParticles) {
-      p.y += SCROLL_SPEED * p.speedFactor * dt;
+      p.y += car.speed * p.speedFactor * dt;
       if (p.y > LOGICAL_HEIGHT) {
         p.y -= LOGICAL_HEIGHT;
         p.x = Math.random() * LOGICAL_WIDTH;
       }
     }
 
-    // Update car movement
-    const moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    const moveY = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+    // Left-right steering with smooth lateral velocity
+    const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (steerInput !== 0) {
+      car.vx += steerInput * car.steerAccel * dt;
+      car.vx = Math.max(-car.maxSteerSpeed, Math.min(car.maxSteerSpeed, car.vx));
+    } else {
+      car.vx -= car.vx * Math.min(1, car.steerDamping * dt);
+      if (Math.abs(car.vx) < 1) car.vx = 0;
+    }
 
-    car.x += moveX * car.speedX * dt;
-    car.y += moveY * car.speedY * dt;
+    car.x += car.vx * dt;
 
     // Smooth steering tilt
-    const targetTilt = moveX * 0.16;
+    const targetTilt = (car.vx / car.maxSteerSpeed) * 0.2;
     car.tilt += (targetTilt - car.tilt) * Math.min(1, dt * 12);
 
-    // Clamp car within screen vertical bounds and tunnel horizontal bounds
-    const halfH = car.height / 2;
+    // Clamp car within tunnel horizontal bounds
     const halfW = car.width / 2;
-    car.y = Math.max(halfH + 16, Math.min(LOGICAL_HEIGHT - halfH - 16, car.y));
-
     const bounds = getTunnelBounds(car.y - scrollOffset);
-    car.x = Math.max(bounds.left + halfW + 4, Math.min(bounds.right - halfW - 4, car.x));
+    if (car.x < bounds.left + halfW + 4) {
+      car.x = bounds.left + halfW + 4;
+      car.vx = Math.max(0, car.vx);
+    } else if (car.x > bounds.right - halfW - 4) {
+      car.x = bounds.right - halfW - 4;
+      car.vx = Math.min(0, car.vx);
+    }
   }
 
   /**
@@ -312,6 +343,28 @@
   }
 
   /**
+   * Draw a minimal HUD showing current speed.
+   */
+  function drawHUD() {
+    const kmh = Math.round((car.speed / MAX_SPEED) * 240);
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+    ctx.strokeStyle = "rgba(0, 229, 255, 0.4)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, 16, 140, 38, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#00e5ff";
+    ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`SPEED: ${kmh} km/h`, 28, 35);
+    ctx.restore();
+  }
+
+  /**
    * Render the tunnel environment.
    */
   function render() {
@@ -319,6 +372,7 @@
     drawRoadPath();
     drawTunnelWalls();
     drawCar();
+    drawHUD();
   }
 
   /**
