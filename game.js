@@ -26,6 +26,10 @@
     down: false,
   };
 
+  // Obstacles inside the tunnel
+  const obstacles = [];
+  let nextObstacleDist = 220;
+
   // Player racing car state
   const car = {
     x: LOGICAL_WIDTH / 2,
@@ -129,6 +133,20 @@
     car.speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, car.speed));
 
     scrollOffset += car.speed * dt;
+
+    // Spawn and scroll tunnel obstacles
+    nextObstacleDist -= car.speed * dt;
+    if (nextObstacleDist <= 0) {
+      spawnObstacle();
+      nextObstacleDist = 170 + Math.random() * 190;
+    }
+
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      obstacles[i].y += car.speed * dt;
+      if (obstacles[i].y - obstacles[i].height / 2 > LOGICAL_HEIGHT + 40) {
+        obstacles.splice(i, 1);
+      }
+    }
 
     for (const p of bgParticles) {
       p.y += car.speed * p.speedFactor * dt;
@@ -296,6 +314,94 @@
   }
 
   /**
+   * Spawn an obstacle within the tunnel bounds just above the top of the screen.
+   */
+  function spawnObstacle() {
+    const spawnY = -40;
+    const bounds = getTunnelBounds(spawnY - scrollOffset);
+    const width = 34 + Math.random() * 28;
+    const height = 24 + Math.random() * 14;
+    const margin = width / 2 + 14;
+    const minX = bounds.left + margin;
+    const maxX = bounds.right - margin;
+    if (maxX <= minX) return;
+
+    obstacles.push({
+      x: minX + Math.random() * (maxX - minX),
+      y: spawnY,
+      width,
+      height,
+    });
+  }
+
+  /**
+   * Compute how strongly a point (x, y) is illuminated by the car's halo or headlight cone.
+   * Returns a value in [0, 1].
+   */
+  function getIllumination(x, y) {
+    // 1. Ambient halo around the car
+    const dx = x - car.x;
+    const dy = y - car.y;
+    const dist = Math.hypot(dx, dy);
+    const haloRadius = 115;
+    let haloAlpha = 0;
+    if (dist < haloRadius) {
+      haloAlpha = Math.max(0, 1 - dist / haloRadius);
+    }
+
+    // 2. Forward headlight cone (transformed into car's local space)
+    const cos = Math.cos(-car.tilt);
+    const sin = Math.sin(-car.tilt);
+    const lx = dx * cos - dy * sin;
+    const ly = dx * sin + dy * cos;
+
+    const beamStart = -car.height / 2 + 4;
+    const beamLength = 340 + (car.speed / MAX_SPEED) * 80;
+    let coneAlpha = 0;
+
+    if (ly <= beamStart && ly >= -beamLength) {
+      const t = (beamStart - ly) / (beamLength - Math.abs(beamStart));
+      const halfWidthAtY = 12 + t * (125 - 12);
+      if (Math.abs(lx) <= halfWidthAtY) {
+        const edgeFade = 1 - Math.pow(Math.abs(lx) / halfWidthAtY, 2);
+        const distFade = 1 - t * 0.85;
+        coneAlpha = Math.max(0, edgeFade * distFade);
+      }
+    }
+
+    return Math.min(1, Math.max(haloAlpha, coneAlpha));
+  }
+
+  /**
+   * Draw obstacles only when they enter the illuminated area.
+   */
+  function drawObstacles() {
+    for (const obs of obstacles) {
+      const visibility = getIllumination(obs.x, obs.y);
+      if (visibility <= 0.02) continue;
+
+      ctx.save();
+      ctx.globalAlpha = visibility;
+      ctx.translate(obs.x, obs.y);
+
+      // Barrier body
+      ctx.fillStyle = "#f97316";
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-obs.width / 2, -obs.height / 2, obs.width, obs.height, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Hazard stripes
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(-obs.width / 2 + 5, -3, obs.width - 10, 6);
+
+      ctx.restore();
+    }
+  }
+
+  /**
    * Draw the player's racing car sprite.
    */
   function drawCar() {
@@ -452,6 +558,7 @@
     drawBackground();
     drawRoadPath();
     drawTunnelWalls();
+    drawObstacles();
     drawCar();
     drawLighting();
     drawHUD();
