@@ -83,8 +83,9 @@
 
   function handleKeyChange(e, isDown) {
     if (isDown && gameOver && (e.code === "Space" || e.code === "Enter")) {
-      if (levelCompleted && currentLevel === "tutorial") {
-        currentLevel = "main";
+      if (levelCompleted) {
+        if (currentLevel === "tutorial") currentLevel = "main";
+        else if (currentLevel === "main") currentLevel = "challenge";
       }
       resetGame();
       return;
@@ -98,6 +99,12 @@
 
     if (isDown && e.code === "KeyT") {
       currentLevel = "tutorial";
+      resetGame();
+      return;
+    }
+
+    if (isDown && e.code === "KeyC") {
+      currentLevel = "challenge";
       resetGame();
       return;
     }
@@ -142,6 +149,21 @@
       };
     }
 
+    if (currentLevel === "challenge") {
+      // Challenging narrow tunnel with sharp S-curves
+      const centerX =
+        LOGICAL_WIDTH / 2 +
+        Math.sin(worldY * 0.0048) * 115 +
+        Math.cos(worldY * 0.0024) * 55;
+      const halfWidth = 148 + Math.sin(worldY * 0.003) * 18;
+      return {
+        left: centerX - halfWidth,
+        right: centerX + halfWidth,
+        centerX,
+        halfWidth,
+      };
+    }
+
     const centerX =
       LOGICAL_WIDTH / 2 +
       Math.sin(worldY * 0.0035) * 95 +
@@ -156,7 +178,9 @@
   }
 
   function getTargetDistance() {
-    return currentLevel === "tutorial" ? 300 : 800;
+    if (currentLevel === "tutorial") return 300;
+    if (currentLevel === "main") return 800;
+    return 1200;
   }
 
   function resetGame() {
@@ -253,11 +277,16 @@
     // Spawn and scroll tunnel obstacles
     nextObstacleDist -= car.speed * dt;
     if (nextObstacleDist <= 0) {
-      spawnObstacle();
-      nextObstacleDist =
-        currentLevel === "tutorial"
-          ? 260 + Math.random() * 140
-          : 170 + Math.random() * 190;
+      if (currentLevel === "challenge") {
+        spawnChallengePattern();
+        nextObstacleDist = 230 + Math.random() * 140;
+      } else {
+        spawnObstacle();
+        nextObstacleDist =
+          currentLevel === "tutorial"
+            ? 260 + Math.random() * 140
+            : 170 + Math.random() * 190;
+      }
     }
 
     for (let i = obstacles.length - 1; i >= 0; i--) {
@@ -496,6 +525,78 @@
       height,
       vx,
     });
+  }
+
+  /**
+   * Spawn structured multi-obstacle patterns for the Challenging Tunnel.
+   */
+  function spawnChallengePattern() {
+    const baseY = -40;
+    const pattern = Math.floor(Math.random() * 4);
+
+    if (pattern === 0) {
+      // Slalom cones: 3 diagonal cones across the road
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      for (let i = 0; i < 3; i++) {
+        const y = baseY - i * 55;
+        const b = getTunnelBounds(y - scrollOffset);
+        const x = b.centerX + dir * (i - 1) * (b.halfWidth * 0.48);
+        obstacles.push({ type: "cone", x, y, width: 20, height: 20, vx: 0 });
+      }
+    } else if (pattern === 1) {
+      // Chicane gate: two blocks on opposite sides leaving a narrow center gap
+      const b = getTunnelBounds(baseY - scrollOffset);
+      const blockW = 42;
+      obstacles.push({
+        type: "block",
+        x: b.left + blockW / 2 + 16,
+        y: baseY,
+        width: blockW,
+        height: 32,
+        vx: 0,
+      });
+      obstacles.push({
+        type: "block",
+        x: b.right - blockW / 2 - 16,
+        y: baseY,
+        width: blockW,
+        height: 32,
+        vx: 0,
+      });
+    } else if (pattern === 2) {
+      // Fast sweeping barrier
+      const b = getTunnelBounds(baseY - scrollOffset);
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      obstacles.push({
+        type: "barrier",
+        x: b.centerX,
+        y: baseY,
+        width: 68,
+        height: 18,
+        vx: dir * (95 + Math.random() * 45),
+      });
+    } else {
+      // Staggered twin blockade
+      const b1 = getTunnelBounds(baseY - scrollOffset);
+      const b2 = getTunnelBounds(baseY - 75 - scrollOffset);
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      obstacles.push({
+        type: "block",
+        x: b1.centerX + dir * 48,
+        y: baseY,
+        width: 38,
+        height: 34,
+        vx: 0,
+      });
+      obstacles.push({
+        type: "barrier",
+        x: b2.centerX - dir * 45,
+        y: baseY - 75,
+        width: 58,
+        height: 18,
+        vx: 0,
+      });
+    }
   }
 
   /**
@@ -805,8 +906,10 @@
     ctx.font = "12px system-ui, -apple-system, sans-serif";
     const levelLabel =
       currentLevel === "tutorial"
-        ? "TUTORIAL LEVEL  |  W/A/S/D or Arrows to drive  |  Press M for Main Tunnel"
-        : "MAIN TUNNEL  |  W/A/S/D or Arrows to drive  |  Press T for Tutorial";
+        ? "TUTORIAL  |  W/A/S/D or Arrows  |  M: Main Tunnel  |  C: Challenge"
+        : currentLevel === "main"
+          ? "MAIN TUNNEL  |  W/A/S/D or Arrows  |  T: Tutorial  |  C: Challenge"
+          : "CHALLENGE TUNNEL  |  W/A/S/D or Arrows  |  T: Tutorial  |  M: Main";
     ctx.fillText(levelLabel, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT - 25);
     ctx.restore();
   }
@@ -840,7 +943,9 @@
     const promptText =
       levelCompleted && currentLevel === "tutorial"
         ? "Press SPACE or ENTER to start Main Tunnel"
-        : "Press SPACE or ENTER to restart";
+        : levelCompleted && currentLevel === "main"
+          ? "Press SPACE or ENTER to start Challenge Tunnel"
+          : "Press SPACE or ENTER to restart";
     ctx.fillText(promptText, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 44);
     ctx.restore();
   }
