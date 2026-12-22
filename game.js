@@ -184,6 +184,10 @@
     return 1200;
   }
 
+  function getProgress() {
+    return Math.min(1, distance / getTargetDistance());
+  }
+
   function resetGame() {
     gameOver = false;
     levelCompleted = false;
@@ -250,23 +254,27 @@
       car.vx = 0;
       return;
     }
+    const progress = getProgress();
+    const effectiveCruise = CRUISE_SPEED + progress * 110;
+    const effectiveMax = MAX_SPEED + progress * 140;
+
     // Gradual acceleration & braking
     if (keys.up) {
-      // Taper acceleration as speed approaches MAX_SPEED for a natural curve
-      const speedRatio = (car.speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED);
+      // Taper acceleration as speed approaches effectiveMax for a natural curve
+      const speedRatio = (car.speed - MIN_SPEED) / (effectiveMax - MIN_SPEED);
       const effectiveAccel = BASE_ACCEL * (1 - 0.55 * speedRatio);
       car.speed += effectiveAccel * dt;
     } else if (keys.down) {
       car.speed -= BRAKE_DECEL * dt;
     } else {
-      // Gentle coasting drag toward CRUISE_SPEED
-      if (car.speed > CRUISE_SPEED) {
-        car.speed = Math.max(CRUISE_SPEED, car.speed - COAST_DRAG * dt);
-      } else if (car.speed < CRUISE_SPEED) {
-        car.speed = Math.min(CRUISE_SPEED, car.speed + COAST_DRAG * 0.5 * dt);
+      // Gentle coasting drag toward effectiveCruise
+      if (car.speed > effectiveCruise) {
+        car.speed = Math.max(effectiveCruise, car.speed - COAST_DRAG * dt);
+      } else if (car.speed < effectiveCruise) {
+        car.speed = Math.min(effectiveCruise, car.speed + COAST_DRAG * 0.6 * dt);
       }
     }
-    car.speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, car.speed));
+    car.speed = Math.max(MIN_SPEED, Math.min(effectiveMax, car.speed));
 
     scrollOffset += car.speed * dt;
     const distDelta = car.speed * dt * 0.05;
@@ -284,12 +292,22 @@
       return;
     }
 
-    // Spawn and scroll tunnel obstacles
+    // Spawn and scroll tunnel obstacles (frequency increases with progress)
+    const freqScale = 1 - 0.38 * progress;
     nextObstacleDist -= car.speed * dt;
     if (nextObstacleDist <= 0) {
       if (currentLevel === "challenge") {
         spawnChallengePattern();
-        nextObstacleDist = 230 + Math.random() * 140;
+        nextObstacleDist = (230 + Math.random() * 140) * freqScale;
+      } else {
+        spawnObstacle();
+        const baseDist =
+          currentLevel === "tutorial"
+            ? 260 + Math.random() * 140
+            : 170 + Math.random() * 190;
+        nextObstacleDist = baseDist * freqScale;
+      }
+    }
       } else if (obs.type === "oil") {
         // Glossy dark oil slick puddle
         ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
