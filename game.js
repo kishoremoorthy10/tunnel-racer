@@ -13,11 +13,12 @@
   let scrollOffset = 0;
   let gameOver = false;
 
-  const MIN_SPEED = 120;
-  const MAX_SPEED = 580;
-  const ACCEL = 360;
-  const BRAKE_DECEL = 520;
-  const COAST_DRAG = 140;
+  const MIN_SPEED = 100;
+  const CRUISE_SPEED = 240;
+  const MAX_SPEED = 600;
+  const BASE_ACCEL = 320;
+  const BRAKE_DECEL = 480;
+  const COAST_DRAG = 110;
 
   // Input state
   const keys = {
@@ -158,17 +159,20 @@
    */
   function update(dt) {
     if (gameOver) return;
-    // Acceleration & braking
+    // Gradual acceleration & braking
     if (keys.up) {
-      car.speed += ACCEL * dt;
+      // Taper acceleration as speed approaches MAX_SPEED for a natural curve
+      const speedRatio = (car.speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED);
+      const effectiveAccel = BASE_ACCEL * (1 - 0.55 * speedRatio);
+      car.speed += effectiveAccel * dt;
     } else if (keys.down) {
       car.speed -= BRAKE_DECEL * dt;
     } else {
-      // Gentle coasting drag toward a comfortable cruise speed
-      if (car.speed > 260) {
-        car.speed = Math.max(260, car.speed - COAST_DRAG * dt);
-      } else if (car.speed < 260) {
-        car.speed = Math.min(260, car.speed + COAST_DRAG * 0.5 * dt);
+      // Gentle coasting drag toward CRUISE_SPEED
+      if (car.speed > CRUISE_SPEED) {
+        car.speed = Math.max(CRUISE_SPEED, car.speed - COAST_DRAG * dt);
+      } else if (car.speed < CRUISE_SPEED) {
+        car.speed = Math.min(CRUISE_SPEED, car.speed + COAST_DRAG * 0.5 * dt);
       }
     }
     car.speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, car.speed));
@@ -642,16 +646,17 @@
   }
 
   /**
-   * Draw a minimal HUD showing current speed.
+   * Draw a minimal HUD showing current speed and throttle bar.
    */
   function drawHUD() {
+    const speedRatio = (car.speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED);
     const kmh = Math.round((car.speed / MAX_SPEED) * 240);
     ctx.save();
-    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
     ctx.strokeStyle = "rgba(0, 229, 255, 0.4)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(16, 16, 140, 38, 6);
+    ctx.roundRect(16, 16, 160, 48, 6);
     ctx.fill();
     ctx.stroke();
 
@@ -659,7 +664,13 @@
     ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(`SPEED: ${kmh} km/h`, 28, 35);
+    ctx.fillText(`SPEED: ${kmh} km/h`, 28, 32);
+
+    // Speed bar
+    ctx.fillStyle = "rgba(148, 163, 184, 0.25)";
+    ctx.fillRect(28, 46, 136, 6);
+    ctx.fillStyle = speedRatio > 0.75 ? "#f97316" : "#00e5ff";
+    ctx.fillRect(28, 46, 136 * Math.max(0, Math.min(1, speedRatio)), 6);
     ctx.restore();
   }
 
