@@ -104,6 +104,11 @@
       return;
     }
 
+    if (isDown && e.code === "KeyR") {
+      resetGame();
+      return;
+    }
+
     if (isDown && e.code === "KeyC") {
       currentLevel = "challenge";
       resetGame();
@@ -1054,10 +1059,10 @@
     ctx.font = "16px system-ui, -apple-system, sans-serif";
     const promptText =
       levelCompleted && currentLevel === "tutorial"
-        ? "Press SPACE or ENTER to start Main Tunnel"
+        ? "Press SPACE or ENTER for Main Tunnel (or R to replay)"
         : levelCompleted && currentLevel === "main"
-          ? "Press SPACE or ENTER to start Challenge Tunnel"
-          : "Press SPACE or ENTER to restart";
+          ? "Press SPACE or ENTER for Challenge Tunnel (or R to replay)"
+          : "Press SPACE, ENTER, or R to restart";
     ctx.fillText(promptText, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 44);
     ctx.restore();
   }
