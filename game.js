@@ -2,6 +2,10 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
+  // Offscreen canvas for dynamic tunnel lighting / limited visibility
+  const lightCanvas = document.createElement("canvas");
+  const lightCtx = lightCanvas.getContext("2d");
+
   const LOGICAL_WIDTH = 800;
   const LOGICAL_HEIGHT = 600;
 
@@ -56,6 +60,10 @@
     canvas.style.width = `${LOGICAL_WIDTH}px`;
     canvas.style.height = `${LOGICAL_HEIGHT}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    lightCanvas.width = LOGICAL_WIDTH * dpr;
+    lightCanvas.height = LOGICAL_HEIGHT * dpr;
+    lightCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   function handleKeyChange(e, isDown) {
@@ -343,6 +351,79 @@
   }
 
   /**
+   * Render dynamic tunnel lighting to simulate limited visibility.
+   */
+  function drawLighting() {
+    // 1. Fill offscreen lighting layer with deep tunnel darkness
+    lightCtx.globalCompositeOperation = "source-over";
+    lightCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    lightCtx.fillStyle = "rgba(3, 6, 14, 0.86)";
+    lightCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    // 2. Carve out visibility cones and ambient glow
+    lightCtx.globalCompositeOperation = "destination-out";
+
+    // Soft ambient halo around the car
+    const haloGrad = lightCtx.createRadialGradient(
+      car.x,
+      car.y,
+      10,
+      car.x,
+      car.y,
+      115
+    );
+    haloGrad.addColorStop(0, "rgba(0, 0, 0, 1)");
+    haloGrad.addColorStop(0.55, "rgba(0, 0, 0, 0.55)");
+    haloGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    lightCtx.fillStyle = haloGrad;
+    lightCtx.beginPath();
+    lightCtx.arc(car.x, car.y, 115, 0, Math.PI * 2);
+    lightCtx.fill();
+
+    // Forward headlight cone aligned with car position and steering tilt
+    lightCtx.save();
+    lightCtx.translate(car.x, car.y);
+    lightCtx.rotate(car.tilt);
+
+    const beamLength = 340 + (car.speed / MAX_SPEED) * 80;
+    const beamGrad = lightCtx.createLinearGradient(0, -car.height / 2, 0, -beamLength);
+    beamGrad.addColorStop(0, "rgba(0, 0, 0, 0.98)");
+    beamGrad.addColorStop(0.55, "rgba(0, 0, 0, 0.72)");
+    beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+    lightCtx.fillStyle = beamGrad;
+    lightCtx.beginPath();
+    lightCtx.moveTo(-12, -car.height / 2 + 4);
+    lightCtx.lineTo(12, -car.height / 2 + 4);
+    lightCtx.lineTo(125, -beamLength);
+    lightCtx.lineTo(-125, -beamLength);
+    lightCtx.closePath();
+    lightCtx.fill();
+    lightCtx.restore();
+
+    // 3. Composite darkness mask onto the main canvas
+    ctx.drawImage(lightCanvas, 0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    // 4. Subtle additive headlight tint on the road ahead
+    ctx.save();
+    ctx.translate(car.x, car.y);
+    ctx.rotate(car.tilt);
+    ctx.globalCompositeOperation = "lighter";
+    const tintGrad = ctx.createLinearGradient(0, -car.height / 2, 0, -280);
+    tintGrad.addColorStop(0, "rgba(186, 230, 253, 0.16)");
+    tintGrad.addColorStop(1, "rgba(186, 230, 253, 0)");
+    ctx.fillStyle = tintGrad;
+    ctx.beginPath();
+    ctx.moveTo(-10, -car.height / 2 + 4);
+    ctx.lineTo(10, -car.height / 2 + 4);
+    ctx.lineTo(95, -280);
+    ctx.lineTo(-95, -280);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
    * Draw a minimal HUD showing current speed.
    */
   function drawHUD() {
@@ -372,6 +453,7 @@
     drawRoadPath();
     drawTunnelWalls();
     drawCar();
+    drawLighting();
     drawHUD();
   }
 
