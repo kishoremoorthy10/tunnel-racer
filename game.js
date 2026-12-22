@@ -9,6 +9,25 @@
   let scrollOffset = 0;
   const SCROLL_SPEED = 260; // pixels per second
 
+  // Input state
+  const keys = {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+  };
+
+  // Player racing car state
+  const car = {
+    x: LOGICAL_WIDTH / 2,
+    y: LOGICAL_HEIGHT - 110,
+    width: 30,
+    height: 52,
+    speedX: 320,
+    speedY: 220,
+    tilt: 0,
+  };
+
   // Background particles for depth
   const bgParticles = Array.from({ length: 45 }, () => ({
     x: Math.random() * LOGICAL_WIDTH,
@@ -30,6 +49,30 @@
     canvas.style.height = `${LOGICAL_HEIGHT}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
+
+  function handleKeyChange(e, isDown) {
+    switch (e.code) {
+      case "ArrowLeft":
+      case "KeyA":
+        keys.left = isDown;
+        break;
+      case "ArrowRight":
+      case "KeyD":
+        keys.right = isDown;
+        break;
+      case "ArrowUp":
+      case "KeyW":
+        keys.up = isDown;
+        break;
+      case "ArrowDown":
+      case "KeyS":
+        keys.down = isDown;
+        break;
+    }
+  }
+
+  window.addEventListener("keydown", (e) => handleKeyChange(e, true));
+  window.addEventListener("keyup", (e) => handleKeyChange(e, false));
 
   /**
    * Compute the tunnel center X and half-width at a given world Y coordinate
@@ -63,6 +106,25 @@
         p.x = Math.random() * LOGICAL_WIDTH;
       }
     }
+
+    // Update car movement
+    const moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const moveY = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+
+    car.x += moveX * car.speedX * dt;
+    car.y += moveY * car.speedY * dt;
+
+    // Smooth steering tilt
+    const targetTilt = moveX * 0.16;
+    car.tilt += (targetTilt - car.tilt) * Math.min(1, dt * 12);
+
+    // Clamp car within screen vertical bounds and tunnel horizontal bounds
+    const halfH = car.height / 2;
+    const halfW = car.width / 2;
+    car.y = Math.max(halfH + 16, Math.min(LOGICAL_HEIGHT - halfH - 16, car.y));
+
+    const bounds = getTunnelBounds(car.y - scrollOffset);
+    car.x = Math.max(bounds.left + halfW + 4, Math.min(bounds.right - halfW - 4, car.x));
   }
 
   /**
@@ -195,12 +257,68 @@
   }
 
   /**
+   * Draw the player's racing car sprite.
+   */
+  function drawCar() {
+    ctx.save();
+    ctx.translate(car.x, car.y);
+    ctx.rotate(car.tilt);
+
+    const w = car.width;
+    const h = car.height;
+
+    // Exhaust glow
+    ctx.fillStyle = "rgba(0, 229, 255, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(0, h / 2 + 5, 6, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wheels
+    ctx.fillStyle = "#0f172a";
+    const wheelW = 5;
+    const wheelH = 12;
+    ctx.fillRect(-w / 2 - 2, -h / 2 + 8, wheelW, wheelH);
+    ctx.fillRect(w / 2 - 3, -h / 2 + 8, wheelW, wheelH);
+    ctx.fillRect(-w / 2 - 2, h / 2 - 20, wheelW, wheelH);
+    ctx.fillRect(w / 2 - 3, h / 2 - 20, wheelW, wheelH);
+
+    // Main car body
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath();
+    ctx.moveTo(0, -h / 2);
+    ctx.quadraticCurveTo(w / 2, -h / 2 + 8, w / 2, -h / 4);
+    ctx.lineTo(w / 2 - 2, h / 2 - 4);
+    ctx.lineTo(-w / 2 + 2, h / 2 - 4);
+    ctx.lineTo(-w / 2, -h / 4);
+    ctx.quadraticCurveTo(-w / 2, -h / 2 + 8, 0, -h / 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Center racing stripe
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(-2, -h / 2 + 4, 4, h - 10);
+
+    // Cockpit / windshield
+    ctx.fillStyle = "#0ea5e9";
+    ctx.beginPath();
+    ctx.roundRect(-w / 4, -h / 6, w / 2, h / 3, 4);
+    ctx.fill();
+
+    // Rear spoiler
+    ctx.fillStyle = "#991b1b";
+    ctx.fillRect(-w / 2 - 1, h / 2 - 7, w + 2, 5);
+
+    ctx.restore();
+  }
+
+  /**
    * Render the tunnel environment.
    */
   function render() {
     drawBackground();
     drawRoadPath();
     drawTunnelWalls();
+    drawCar();
   }
 
   /**
