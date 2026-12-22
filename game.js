@@ -11,6 +11,7 @@
 
   let lastTime = 0;
   let scrollOffset = 0;
+  let gameOver = false;
 
   const MIN_SPEED = 120;
   const MAX_SPEED = 580;
@@ -71,6 +72,11 @@
   }
 
   function handleKeyChange(e, isDown) {
+    if (isDown && gameOver && (e.code === "Space" || e.code === "Enter")) {
+      resetGame();
+      return;
+    }
+
     switch (e.code) {
       case "ArrowLeft":
       case "KeyA":
@@ -112,11 +118,46 @@
     };
   }
 
+  function resetGame() {
+    gameOver = false;
+    scrollOffset = 0;
+    obstacles.length = 0;
+    nextObstacleDist = 220;
+    car.x = LOGICAL_WIDTH / 2;
+    car.speed = 260;
+    car.vx = 0;
+    car.tilt = 0;
+  }
+
+  /**
+   * Check AABB collision between the player's car and all active obstacles.
+   */
+  function checkCollisions() {
+    const carHalfW = car.width / 2 - 4;
+    const carHalfH = car.height / 2 - 4;
+
+    for (const obs of obstacles) {
+      const obsHalfW = obs.width / 2 - 2;
+      const obsHalfH = obs.height / 2 - 2;
+
+      const overlapX = Math.abs(car.x - obs.x) < carHalfW + obsHalfW;
+      const overlapY = Math.abs(car.y - obs.y) < carHalfH + obsHalfH;
+
+      if (overlapX && overlapY) {
+        gameOver = true;
+        car.speed = 0;
+        car.vx = 0;
+        break;
+      }
+    }
+  }
+
   /**
    * Update game state.
    * @param {number} dt - Elapsed time in seconds since the last frame.
    */
   function update(dt) {
+    if (gameOver) return;
     // Acceleration & braking
     if (keys.up) {
       car.speed += ACCEL * dt;
@@ -198,6 +239,8 @@
       car.x = bounds.right - halfW - 4;
       car.vx = Math.min(0, car.vx);
     }
+
+    checkCollisions();
   }
 
   /**
@@ -621,6 +664,28 @@
   }
 
   /**
+   * Draw the Game Over overlay when a collision occurs.
+   */
+  function drawGameOver() {
+    if (!gameOver) return;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(3, 6, 14, 0.72)";
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    ctx.fillStyle = "#ef4444";
+    ctx.font = "bold 44px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("CRASHED!", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 - 24);
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "18px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Press SPACE or ENTER to restart", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 24);
+    ctx.restore();
+  }
+
+  /**
    * Render the tunnel environment.
    */
   function render() {
@@ -631,6 +696,7 @@
     drawCar();
     drawLighting();
     drawHUD();
+    drawGameOver();
   }
 
   /**
