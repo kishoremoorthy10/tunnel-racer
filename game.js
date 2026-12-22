@@ -313,34 +313,6 @@
         nextObstacleDist = baseDist * freqScale;
       }
     }
-      } else if (obs.type === "oil") {
-        // Glossy dark oil slick puddle
-        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
-        ctx.strokeStyle = "rgba(168, 85, 247, 0.55)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, obs.width / 2, obs.height / 2, 0.15, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else if (obs.type === "laser") {
-        // Glowing red/magenta energy barrier
-        ctx.shadowColor = "#f43f5e";
-        ctx.shadowBlur = 12;
-        ctx.fillStyle = "#f43f5e";
-        ctx.beginPath();
-        ctx.roundRect(-obs.width / 2, -obs.height / 2, obs.width, obs.height, 4);
-        ctx.fill();
-
-        ctx.fillStyle = "#ffe4e6";
-        ctx.fillRect(-obs.width / 2 + 4, -2, obs.width - 8, 4);
-      } else {
-        spawnObstacle();
-        nextObstacleDist =
-          currentLevel === "tutorial"
-            ? 260 + Math.random() * 140
-            : 170 + Math.random() * 190;
-      }
-    }
 
     for (let i = obstacles.length - 1; i >= 0; i--) {
       const obs = obstacles[i];
