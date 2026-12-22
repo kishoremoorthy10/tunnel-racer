@@ -14,6 +14,7 @@
   let lastTime = 0;
   let scrollOffset = 0;
   let gameOver = false;
+  let levelCompleted = false;
   let gameOverReason = "";
   let currentLevel = "tutorial"; // "tutorial" | "main"
   let timeRemaining = TIME_LIMIT;
@@ -82,6 +83,9 @@
 
   function handleKeyChange(e, isDown) {
     if (isDown && gameOver && (e.code === "Space" || e.code === "Enter")) {
+      if (levelCompleted && currentLevel === "tutorial") {
+        currentLevel = "main";
+      }
       resetGame();
       return;
     }
@@ -151,8 +155,13 @@
     };
   }
 
+  function getTargetDistance() {
+    return currentLevel === "tutorial" ? 300 : 800;
+  }
+
   function resetGame() {
     gameOver = false;
+    levelCompleted = false;
     gameOverReason = "";
     timeRemaining = TIME_LIMIT;
     scrollOffset = 0;
@@ -229,6 +238,17 @@
     const distDelta = car.speed * dt * 0.05;
     distance += distDelta;
     score += distDelta;
+
+    // Check level completion condition
+    if (distance >= getTargetDistance()) {
+      gameOver = true;
+      levelCompleted = true;
+      gameOverReason =
+        currentLevel === "tutorial" ? "TUTORIAL COMPLETE!" : "CHALLENGE COMPLETE!";
+      car.speed = 0;
+      car.vx = 0;
+      return;
+    }
 
     // Spawn and scroll tunnel obstacles
     nextObstacleDist -= car.speed * dt;
@@ -749,7 +769,11 @@
 
     ctx.fillStyle = "#94a3b8";
     ctx.font = "12px system-ui, -apple-system, sans-serif";
-    ctx.fillText(`DIST: ${Math.floor(distance)}m  |  DODGED: ${avoidedCount}`, LOGICAL_WIDTH - 28, 55);
+    ctx.fillText(
+      `DIST: ${Math.floor(distance)}/${getTargetDistance()}m  |  DODGED: ${avoidedCount}`,
+      LOGICAL_WIDTH - 28,
+      55
+    );
 
     // Countdown timer (top-center)
     const isLowTime = timeRemaining <= 10;
@@ -767,7 +791,7 @@
 
     // Game status badge (below timer)
     const statusText = gameOver ? gameOverReason || "CRASHED!" : "RACING";
-    ctx.fillStyle = gameOver ? "#ef4444" : "#22c55e";
+    ctx.fillStyle = levelCompleted ? "#22c55e" : gameOver ? "#ef4444" : "#22c55e";
     ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
     ctx.fillText(`STATUS: ${statusText}`, LOGICAL_WIDTH / 2, 68);
 
@@ -797,8 +821,12 @@
     ctx.fillStyle = "rgba(3, 6, 14, 0.72)";
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    ctx.fillStyle = gameOverReason === "TIME'S UP!" ? "#00e5ff" : "#ef4444";
-    ctx.font = "bold 44px system-ui, -apple-system, sans-serif";
+    ctx.fillStyle = levelCompleted
+      ? "#22c55e"
+      : gameOverReason === "TIME'S UP!"
+        ? "#00e5ff"
+        : "#ef4444";
+    ctx.font = "bold 40px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(gameOverReason || "CRASHED!", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 - 36);
@@ -809,7 +837,11 @@
 
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "16px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Press SPACE or ENTER to restart", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 44);
+    const promptText =
+      levelCompleted && currentLevel === "tutorial"
+        ? "Press SPACE or ENTER to start Main Tunnel"
+        : "Press SPACE or ENTER to restart";
+    ctx.fillText(promptText, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 44);
     ctx.restore();
   }
 
