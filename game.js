@@ -12,6 +12,9 @@
   let lastTime = 0;
   let scrollOffset = 0;
   let gameOver = false;
+  let score = 0;
+  let distance = 0;
+  let avoidedCount = 0;
 
   const MIN_SPEED = 100;
   const CRUISE_SPEED = 240;
@@ -122,6 +125,9 @@
   function resetGame() {
     gameOver = false;
     scrollOffset = 0;
+    score = 0;
+    distance = 0;
+    avoidedCount = 0;
     obstacles.length = 0;
     nextObstacleDist = 220;
     car.x = LOGICAL_WIDTH / 2;
@@ -178,6 +184,9 @@
     car.speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, car.speed));
 
     scrollOffset += car.speed * dt;
+    const distDelta = car.speed * dt * 0.05;
+    distance += distDelta;
+    score += distDelta;
 
     // Spawn and scroll tunnel obstacles
     nextObstacleDist -= car.speed * dt;
@@ -189,6 +198,13 @@
     for (let i = obstacles.length - 1; i >= 0; i--) {
       const obs = obstacles[i];
       obs.y += car.speed * dt;
+
+      // Award avoidance bonus once obstacle passes safely behind the car
+      if (!obs.avoided && obs.y - obs.height / 2 > car.y + car.height / 2) {
+        obs.avoided = true;
+        avoidedCount += 1;
+        score += 25;
+      }
 
       // Horizontal obstacle movement within tunnel bounds
       if (obs.vx !== 0) {
@@ -671,6 +687,24 @@
     ctx.fillRect(28, 46, 136, 6);
     ctx.fillStyle = speedRatio > 0.75 ? "#f97316" : "#00e5ff";
     ctx.fillRect(28, 46, 136 * Math.max(0, Math.min(1, speedRatio)), 6);
+
+    // Score & distance panel (top-right)
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.strokeStyle = "rgba(0, 229, 255, 0.4)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(LOGICAL_WIDTH - 186, 16, 170, 56, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 16px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(`SCORE: ${Math.floor(score)}`, LOGICAL_WIDTH - 28, 34);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "12px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`DIST: ${Math.floor(distance)}m  |  DODGED: ${avoidedCount}`, LOGICAL_WIDTH - 28, 55);
     ctx.restore();
   }
 
@@ -688,11 +722,15 @@
     ctx.font = "bold 44px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("CRASHED!", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 - 24);
+    ctx.fillText("CRASHED!", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 - 36);
+
+    ctx.fillStyle = "#00e5ff";
+    ctx.font = "bold 22px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`Final Score: ${Math.floor(score)}`, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 6);
 
     ctx.fillStyle = "#e2e8f0";
-    ctx.font = "18px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Press SPACE or ENTER to restart", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 24);
+    ctx.font = "16px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Press SPACE or ENTER to restart", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 44);
     ctx.restore();
   }
 
