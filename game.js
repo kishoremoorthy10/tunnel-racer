@@ -53,6 +53,7 @@
     maxSteerSpeed: 340,
     steerDamping: 8,
     tilt: 0,
+    spinOutTimer: 0,
   };
 
   // Background particles for depth
@@ -198,6 +199,7 @@
     car.speed = 260;
     car.vx = 0;
     car.tilt = 0;
+    car.spinOutTimer = 0;
   }
 
   /**
@@ -215,6 +217,14 @@
       const overlapY = Math.abs(car.y - obs.y) < carHalfH + obsHalfH;
 
       if (overlapX && overlapY) {
+        if (obs.type === "oil") {
+          // Oil slick causes a temporary steering wobble instead of an instant crash
+          if (!obs.triggered) {
+            obs.triggered = true;
+            car.spinOutTimer = 0.85;
+          }
+          continue;
+        }
         gameOver = true;
         gameOverReason = "CRASHED!";
         car.speed = 0;
@@ -280,6 +290,26 @@
       if (currentLevel === "challenge") {
         spawnChallengePattern();
         nextObstacleDist = 230 + Math.random() * 140;
+      } else if (obs.type === "oil") {
+        // Glossy dark oil slick puddle
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.strokeStyle = "rgba(168, 85, 247, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, obs.width / 2, obs.height / 2, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (obs.type === "laser") {
+        // Glowing red/magenta energy barrier
+        ctx.shadowColor = "#f43f5e";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#f43f5e";
+        ctx.beginPath();
+        ctx.roundRect(-obs.width / 2, -obs.height / 2, obs.width, obs.height, 4);
+        ctx.fill();
+
+        ctx.fillStyle = "#ffe4e6";
+        ctx.fillRect(-obs.width / 2 + 4, -2, obs.width - 8, 4);
       } else {
         spawnObstacle();
         nextObstacleDist =
@@ -329,7 +359,11 @@
 
     // Left-right steering with smooth lateral velocity
     const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    if (steerInput !== 0) {
+    if (car.spinOutTimer > 0) {
+      car.spinOutTimer = Math.max(0, car.spinOutTimer - dt);
+      // Unpredictable steering wobble during oil slick spin-out
+      car.vx += Math.sin(performance.now() * 0.025) * 900 * dt;
+    } else if (steerInput !== 0) {
       car.vx += steerInput * car.steerAccel * dt;
       car.vx = Math.max(-car.maxSteerSpeed, Math.min(car.maxSteerSpeed, car.vx));
     } else {
@@ -532,7 +566,7 @@
    */
   function spawnChallengePattern() {
     const baseY = -40;
-    const pattern = Math.floor(Math.random() * 4);
+    const pattern = Math.floor(Math.random() * 6);
 
     if (pattern === 0) {
       // Slalom cones: 3 diagonal cones across the road
@@ -575,7 +609,7 @@
         height: 18,
         vx: dir * (95 + Math.random() * 45),
       });
-    } else {
+    } else if (pattern === 3) {
       // Staggered twin blockade
       const b1 = getTunnelBounds(baseY - scrollOffset);
       const b2 = getTunnelBounds(baseY - 75 - scrollOffset);
@@ -595,6 +629,46 @@
         width: 58,
         height: 18,
         vx: 0,
+      });
+    } else if (pattern === 4) {
+      // Oil slick followed by a laser gate
+      const b1 = getTunnelBounds(baseY - scrollOffset);
+      const b2 = getTunnelBounds(baseY - 90 - scrollOffset);
+      obstacles.push({
+        type: "oil",
+        x: b1.centerX + (Math.random() - 0.5) * 90,
+        y: baseY,
+        width: 52,
+        height: 34,
+        vx: 0,
+      });
+      obstacles.push({
+        type: "laser",
+        x: b2.centerX,
+        y: baseY - 90,
+        width: 76,
+        height: 12,
+        vx: (Math.random() < 0.5 ? -1 : 1) * 75,
+      });
+    } else {
+      // Double cross-sweepers: two hazards moving in opposite directions
+      const b1 = getTunnelBounds(baseY - scrollOffset);
+      const b2 = getTunnelBounds(baseY - 65 - scrollOffset);
+      obstacles.push({
+        type: "laser",
+        x: b1.centerX - 40,
+        y: baseY,
+        width: 64,
+        height: 12,
+        vx: 85,
+      });
+      obstacles.push({
+        type: "barrier",
+        x: b2.centerX + 40,
+        y: baseY - 65,
+        width: 54,
+        height: 18,
+        vx: -85,
       });
     }
   }
@@ -676,6 +750,26 @@
         ctx.strokeStyle = "rgba(248, 250, 252, 0.25)";
         ctx.lineWidth = 1;
         ctx.strokeRect(-obs.width / 2 + 4, -obs.height / 2 + 4, obs.width - 8, obs.height - 8);
+      } else if (obs.type === "oil") {
+        // Glossy dark oil slick puddle
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.strokeStyle = "rgba(168, 85, 247, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, obs.width / 2, obs.height / 2, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (obs.type === "laser") {
+        // Glowing red/magenta energy barrier
+        ctx.shadowColor = "#f43f5e";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#f43f5e";
+        ctx.beginPath();
+        ctx.roundRect(-obs.width / 2, -obs.height / 2, obs.width, obs.height, 4);
+        ctx.fill();
+
+        ctx.fillStyle = "#ffe4e6";
+        ctx.fillRect(-obs.width / 2 + 4, -2, obs.width - 8, 4);
       } else {
         // Traffic cone (top-down orange cone with white reflective ring)
         const r = obs.width / 2;
