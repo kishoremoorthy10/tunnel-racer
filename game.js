@@ -15,6 +15,7 @@
   let scrollOffset = 0;
   let gameOver = false;
   let gameOverReason = "";
+  let currentLevel = "tutorial"; // "tutorial" | "main"
   let timeRemaining = TIME_LIMIT;
   let score = 0;
   let distance = 0;
@@ -85,6 +86,18 @@
       return;
     }
 
+    if (isDown && e.code === "KeyM") {
+      currentLevel = "main";
+      resetGame();
+      return;
+    }
+
+    if (isDown && e.code === "KeyT") {
+      currentLevel = "tutorial";
+      resetGame();
+      return;
+    }
+
     switch (e.code) {
       case "ArrowLeft":
       case "KeyA":
@@ -113,6 +126,18 @@
    * to create a smooth, winding tunnel path.
    */
   function getTunnelBounds(worldY) {
+    if (currentLevel === "tutorial") {
+      // Simple, wide tunnel layout with gentle curves for the tutorial
+      const centerX = LOGICAL_WIDTH / 2 + Math.sin(worldY * 0.0018) * 35;
+      const halfWidth = 220;
+      return {
+        left: centerX - halfWidth,
+        right: centerX + halfWidth,
+        centerX,
+        halfWidth,
+      };
+    }
+
     const centerX =
       LOGICAL_WIDTH / 2 +
       Math.sin(worldY * 0.0035) * 95 +
@@ -209,7 +234,10 @@
     nextObstacleDist -= car.speed * dt;
     if (nextObstacleDist <= 0) {
       spawnObstacle();
-      nextObstacleDist = 170 + Math.random() * 190;
+      nextObstacleDist =
+        currentLevel === "tutorial"
+          ? 260 + Math.random() * 140
+          : 170 + Math.random() * 190;
     }
 
     for (let i = obstacles.length - 1; i >= 0; i--) {
@@ -415,7 +443,7 @@
   function spawnObstacle() {
     const spawnY = -40;
     const bounds = getTunnelBounds(spawnY - scrollOffset);
-    const types = ["barrier", "block", "cone"];
+    const types = currentLevel === "tutorial" ? ["cone", "block"] : ["barrier", "block", "cone"];
     const type = types[Math.floor(Math.random() * types.length)];
 
     let width, height;
@@ -436,8 +464,8 @@
     const maxX = bounds.right - margin;
     if (maxX <= minX) return;
 
-    // Give ~40% of obstacles lateral movement across the road
-    const isMoving = Math.random() < 0.4;
+    // Tutorial keeps obstacles stationary; main level gives ~40% lateral movement
+    const isMoving = currentLevel !== "tutorial" && Math.random() < 0.4;
     const vx = isMoving ? (Math.random() < 0.5 ? -1 : 1) * (45 + Math.random() * 55) : 0;
 
     obstacles.push({
@@ -742,6 +770,20 @@
     ctx.fillStyle = gameOver ? "#ef4444" : "#22c55e";
     ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
     ctx.fillText(`STATUS: ${statusText}`, LOGICAL_WIDTH / 2, 68);
+
+    // Level indicator & controls hint (bottom-center)
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(LOGICAL_WIDTH / 2 - 245, LOGICAL_HEIGHT - 38, 490, 26, 6);
+    ctx.fill();
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "12px system-ui, -apple-system, sans-serif";
+    const levelLabel =
+      currentLevel === "tutorial"
+        ? "TUTORIAL LEVEL  |  W/A/S/D or Arrows to drive  |  Press M for Main Tunnel"
+        : "MAIN TUNNEL  |  W/A/S/D or Arrows to drive  |  Press T for Tutorial";
+    ctx.fillText(levelLabel, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT - 25);
     ctx.restore();
   }
 
