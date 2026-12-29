@@ -618,7 +618,7 @@
       const laneWidth = this.tunnel.roadWidth / TUNNEL_CONFIG.laneCount;
       const roll = Math.random();
 
-      if (roll < 0.25) {
+      if (roll < 0.22) {
         // Pattern 1: Moving energy barrier sweeping horizontally across lanes
         const width = laneWidth * 1.15;
         const speedX = (110 + Math.random() * 80) * (Math.random() < 0.5 ? 1 : -1);
@@ -630,8 +630,33 @@
           height: 30,
           vx: speedX,
         });
-      } else if (roll < 0.45) {
-        // Pattern 2: Staggered chicane pair forcing quick lateral S-steering
+      } else if (roll < 0.42) {
+        // Pattern 2: Rotating laser-rotor hazard
+        const lane = Math.floor(Math.random() * TUNNEL_CONFIG.laneCount);
+        this.obstacles.push({
+          type: "rotating_hazard",
+          x: this.tunnel.roadLeft + laneWidth * (lane + 0.5),
+          y: -55,
+          width: 56,
+          height: 56,
+          angle: Math.random() * Math.PI * 2,
+          rotSpeed: (3.2 + Math.random() * 2.2) * (Math.random() < 0.5 ? 1 : -1),
+        });
+      } else if (roll < 0.6) {
+        // Pattern 3: Crossing obstacle sweeping from one side of the tunnel to the other
+        const fromLeft = Math.random() < 0.5;
+        const startX = fromLeft ? this.tunnel.roadLeft + 32 : this.tunnel.roadRight - 32;
+        const speedX = (160 + Math.random() * 90) * (fromLeft ? 1 : -1);
+        this.obstacles.push({
+          type: "crossing_pod",
+          x: startX,
+          y: -50,
+          width: 42,
+          height: 36,
+          vx: speedX,
+        });
+      } else if (roll < 0.76) {
+        // Pattern 4: Staggered chicane pair forcing quick lateral S-steering
         const leftLane = Math.floor(Math.random() * (TUNNEL_CONFIG.laneCount - 1));
         const rightLane = leftLane + 1;
         this.obstacles.push(
@@ -720,7 +745,7 @@
       let dodged = 0;
       for (const obs of this.obstacles) {
         obs.y += speed * dt;
-        if (obs.type === "moving_barrier" && !obs.crushed) {
+        if ((obs.type === "moving_barrier" || obs.type === "crossing_pod") && !obs.crushed) {
           obs.x += obs.vx * dt;
           const minX = this.tunnel.roadLeft + obs.width * 0.5 + 10;
           const maxX = this.tunnel.roadRight - obs.width * 0.5 - 10;
@@ -731,6 +756,9 @@
             obs.x = maxX;
             obs.vx = -Math.abs(obs.vx);
           }
+        }
+        if (obs.type === "rotating_hazard" && !obs.crushed) {
+          obs.angle += obs.rotSpeed * dt;
         }
         if (obs.crushed) {
           obs.crushProgress = Math.min(1, obs.crushProgress + dt * 4.5);
@@ -800,8 +828,39 @@
         const hw = obs.width * 0.5;
         const hh = obs.height * 0.5;
 
-        // Hazard barrier, moving barrier, or road obstacle
-        if (obs.type === "moving_barrier") {
+        // Hazard barrier, moving barrier, rotating hazard, crossing pod, or road pod
+        if (obs.type === "rotating_hazard") {
+          ctx.rotate(obs.angle);
+          ctx.fillStyle = "#1e1b2e";
+          ctx.strokeStyle = "#f43f5e";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, hw * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Rotating blades
+          ctx.fillStyle = "#fb7185";
+          ctx.fillRect(-hw, -5, obs.width, 10);
+          ctx.fillRect(-5, -hh, 10, obs.height);
+        } else if (obs.type === "crossing_pod") {
+          ctx.fillStyle = "#0f172a";
+          ctx.strokeStyle = "#22d3ee";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(0, -hh);
+          ctx.lineTo(hw, 0);
+          ctx.lineTo(0, hh);
+          ctx.lineTo(-hw, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#67e8f9";
+          ctx.beginPath();
+          ctx.arc(0, 0, 6, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (obs.type === "moving_barrier") {
           ctx.fillStyle = "#2e1065";
           ctx.strokeStyle = "#e879f9";
           ctx.lineWidth = 2.5;
