@@ -168,6 +168,35 @@
       ctx.restore();
     }
 
+    _renderTutorialPrompt(ctx) {
+      let msg = "";
+      if (this.distance < 180) {
+        msg = "LEVEL 1: Steer with A / D or ← / →. Stay inside the tunnel walls.";
+      } else if (this.distance < 420) {
+        msg = "WATCH THE LIGHTS: Bright tunnel sections & headlights reveal hazards.";
+      } else if (this.distance < 700) {
+        msg = "DODGE OBSTACLES: React quickly in dark zones. Target: 1000 m!";
+      } else {
+        msg = "FINAL STRETCH: Keep your speed up to finish Level 1!";
+      }
+
+      ctx.save();
+      ctx.fillStyle = "rgba(5, 10, 20, 0.72)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.4)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(LOGICAL_WIDTH * 0.5 - 290, 74, 580, 34, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#e0f2fe";
+      ctx.font = "600 14px system-ui, sans-serif";
+      ctx.fillText(msg, LOGICAL_WIDTH * 0.5, 91);
+      ctx.restore();
+    }
+
     render(ctx, speedRatio) {
       ctx.save();
       ctx.translate(this.x, this.y);
@@ -281,6 +310,35 @@
       ctx.fillRect(-hw + 9, hh - 5, 8, 3);
       ctx.fillRect(hw - 17, hh - 5, 8, 3);
 
+      ctx.restore();
+    }
+
+    _renderTutorialPrompt(ctx) {
+      let msg = "";
+      if (this.distance < 180) {
+        msg = "LEVEL 1: Steer with A / D or ← / →. Stay inside the tunnel walls.";
+      } else if (this.distance < 420) {
+        msg = "WATCH THE LIGHTS: Bright tunnel sections & headlights reveal hazards.";
+      } else if (this.distance < 700) {
+        msg = "DODGE OBSTACLES: React quickly in dark zones. Target: 1000 m!";
+      } else {
+        msg = "FINAL STRETCH: Keep your speed up to finish Level 1!";
+      }
+
+      ctx.save();
+      ctx.fillStyle = "rgba(5, 10, 20, 0.72)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.4)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(LOGICAL_WIDTH * 0.5 - 290, 74, 580, 34, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#e0f2fe";
+      ctx.font = "600 14px system-ui, sans-serif";
+      ctx.fillText(msg, LOGICAL_WIDTH * 0.5, 91);
       ctx.restore();
     }
   }
@@ -668,12 +726,14 @@
 
       this.speed = TUNNEL_CONFIG.baseSpeed;
       this.distance = 0;
+      this.targetDistance = 1000;
       this.score = 0;
       this.timeRemaining = 60;
       this.health = 100;
       this.shakeTimer = 0;
       this.sparks = [];
       this.gameOver = false;
+      this.levelComplete = false;
       this.lastTime = 0;
       this.rafId = null;
 
@@ -684,13 +744,13 @@
       window.addEventListener("resize", this._resize);
       window.addEventListener("keydown", this._onRestartKey);
       canvas.addEventListener("pointerdown", () => {
-        if (this.gameOver) this.reset();
+        if (this.gameOver || this.levelComplete) this.reset();
       });
       this._resize();
     }
 
     _onRestartKey(event) {
-      if (this.gameOver && (event.code === "Space" || event.code === "Enter")) {
+      if ((this.gameOver || this.levelComplete) && (event.code === "Space" || event.code === "Enter")) {
         this.reset();
       }
     }
@@ -704,6 +764,7 @@
       this.shakeTimer = 0;
       this.sparks = [];
       this.gameOver = false;
+      this.levelComplete = false;
       this.player.x = LOGICAL_WIDTH * 0.5;
       this.player.vx = 0;
       this.player.tilt = 0;
@@ -740,7 +801,7 @@
     }
 
     update(dt) {
-      if (this.gameOver) return;
+      if (this.gameOver || this.levelComplete) return;
 
       const throttle = this.input.throttle;
       // Cruise speed rises gently with distance while staying balanced with visibility
@@ -759,7 +820,10 @@
       this.distance += (this.speed * dt) / 10;
       this.score += dt * 15 * (0.5 + (this.speed / TUNNEL_CONFIG.baseSpeed) * 0.5);
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
-      if (this.timeRemaining <= 0) {
+      if (this.distance >= this.targetDistance) {
+        this.distance = this.targetDistance;
+        this.levelComplete = true;
+      } else if (this.timeRemaining <= 0) {
         this.gameOver = true;
       }
 
@@ -857,7 +921,35 @@
 
       this.tunnel.renderAtmosphere(ctx, this.player);
 
-      if (this.gameOver) {
+      if (!this.gameOver && !this.levelComplete) {
+        this._renderTutorialPrompt(ctx);
+      }
+
+      if (this.levelComplete) {
+        ctx.fillStyle = "rgba(2, 4, 9, 0.76)";
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "700 46px system-ui, sans-serif";
+        ctx.fillText("LEVEL 1 COMPLETE", LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.41);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "600 22px system-ui, sans-serif";
+        ctx.fillText(
+          `Score: ${Math.floor(this.score)}  •  Time Left: ${Math.ceil(this.timeRemaining)}s`,
+          LOGICAL_WIDTH * 0.5,
+          LOGICAL_HEIGHT * 0.5
+        );
+
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "500 18px system-ui, sans-serif";
+        ctx.fillText(
+          "Press Space / Enter or Click to Play Again",
+          LOGICAL_WIDTH * 0.5,
+          LOGICAL_HEIGHT * 0.58
+        );
+      } else if (this.gameOver) {
         ctx.fillStyle = "rgba(2, 4, 9, 0.72)";
         ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
@@ -887,6 +979,35 @@
         );
       }
 
+      ctx.restore();
+    }
+
+    _renderTutorialPrompt(ctx) {
+      let msg = "";
+      if (this.distance < 180) {
+        msg = "LEVEL 1: Steer with A / D or ← / →. Stay inside the tunnel walls.";
+      } else if (this.distance < 420) {
+        msg = "WATCH THE LIGHTS: Bright tunnel sections & headlights reveal hazards.";
+      } else if (this.distance < 700) {
+        msg = "DODGE OBSTACLES: React quickly in dark zones. Target: 1000 m!";
+      } else {
+        msg = "FINAL STRETCH: Keep your speed up to finish Level 1!";
+      }
+
+      ctx.save();
+      ctx.fillStyle = "rgba(5, 10, 20, 0.72)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.4)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(LOGICAL_WIDTH * 0.5 - 290, 74, 580, 34, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#e0f2fe";
+      ctx.font = "600 14px system-ui, sans-serif";
+      ctx.fillText(msg, LOGICAL_WIDTH * 0.5, 91);
       ctx.restore();
     }
 
