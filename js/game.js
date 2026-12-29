@@ -458,14 +458,34 @@
 
     _spawn() {
       const laneWidth = this.tunnel.roadWidth / TUNNEL_CONFIG.laneCount;
-      const lane = Math.floor(Math.random() * TUNNEL_CONFIG.laneCount);
-      const x = this.tunnel.roadLeft + laneWidth * (lane + 0.5);
-      this.obstacles.push({
-        x,
-        y: -50,
-        width: 48,
-        height: 44,
-      });
+      const isBarrier = Math.random() < 0.4;
+
+      if (isBarrier) {
+        // Stationary road barrier spanning ~1.4 lanes
+        const width = laneWidth * 1.35;
+        const minX = this.tunnel.roadLeft + width * 0.5 + 14;
+        const maxX = this.tunnel.roadRight - width * 0.5 - 14;
+        const x = minX + Math.random() * (maxX - minX);
+        this.obstacles.push({
+          type: "barrier",
+          x,
+          y: -50,
+          width,
+          height: 32,
+        });
+      } else {
+        // Smaller road obstacle (stalled pod / pylon) placed in any lane
+        const lane = Math.floor(Math.random() * TUNNEL_CONFIG.laneCount);
+        const jitter = (Math.random() - 0.5) * (laneWidth * 0.35);
+        const x = this.tunnel.roadLeft + laneWidth * (lane + 0.5) + jitter;
+        this.obstacles.push({
+          type: "pod",
+          x,
+          y: -50,
+          width: 44,
+          height: 44,
+        });
+      }
     }
 
     getIlluminationAt(x, y, player) {
@@ -530,18 +550,36 @@
         const hw = obs.width * 0.5;
         const hh = obs.height * 0.5;
 
-        // Hazard barrier body
-        ctx.fillStyle = "#1e1b2e";
-        ctx.strokeStyle = "#f43f5e";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(-hw, -hh, obs.width, obs.height, 6);
-        ctx.fill();
-        ctx.stroke();
+        // Hazard barrier or road obstacle
+        if (obs.type === "barrier") {
+          ctx.fillStyle = "#1e1b2e";
+          ctx.strokeStyle = "#f43f5e";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(-hw, -hh, obs.width, obs.height, 4);
+          ctx.fill();
+          ctx.stroke();
 
-        // Warning stripes
-        ctx.fillStyle = "#fb7185";
-        ctx.fillRect(-hw + 6, -4, obs.width - 12, 8);
+          // Diagonal warning chevrons
+          ctx.fillStyle = "#fb7185";
+          const stripeW = 14;
+          for (let sx = -hw + 8; sx < hw - 14; sx += 26) {
+            ctx.fillRect(sx, -hh + 6, stripeW, obs.height - 12);
+          }
+        } else {
+          ctx.fillStyle = "#1f2937";
+          ctx.strokeStyle = "#f59e0b";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(-hw, -hh, obs.width, obs.height, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#fbbf24";
+          ctx.beginPath();
+          ctx.arc(0, 0, 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         ctx.restore();
       }
