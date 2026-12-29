@@ -19,6 +19,82 @@
     coastLerp: 1.4,
   };
 
+  class SoundManager {
+    constructor() {
+      this.ctx = null;
+      this.engineOsc = null;
+      this.engineGain = null;
+      this.muted = false;
+    }
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === "suspended") this.ctx.resume();
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+
+      this.ctx = new AudioCtx();
+      this.engineOsc = this.ctx.createOscillator();
+      this.engineGain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+
+      this.engineOsc.type = "sawtooth";
+      this.engineOsc.frequency.value = 55;
+      filter.type = "lowpass";
+      filter.frequency.value = 220;
+      this.engineGain.gain.value = 0;
+
+      this.engineOsc.connect(filter);
+      filter.connect(this.engineGain);
+      this.engineGain.connect(this.ctx.destination);
+      this.engineOsc.start();
+    }
+
+    updateEngine(active, speedRatio) {
+      if (!this.ctx || !this.engineOsc || !this.engineGain) return;
+      const now = this.ctx.currentTime;
+      if (!active || this.muted) {
+        this.engineGain.gain.setTargetAtTime(0, now, 0.05);
+        return;
+      }
+      const targetFreq = 52 + speedRatio * 78;
+      this.engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.06);
+      this.engineGain.gain.setTargetAtTime(0.055, now, 0.06);
+    }
+
+    playTone(freq, duration, type = "square", volume = 0.08) {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * 0.5), now + duration);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    playCollision(isCritical) {
+      this.playTone(isCritical ? 95 : 150, isCritical ? 0.35 : 0.16, "sawtooth", isCritical ? 0.14 : 0.09);
+    }
+
+    playWarning() {
+      this.playTone(680, 0.09, "square", 0.05);
+    }
+
+    playVictory() {
+      this.playTone(523.25, 0.12, "triangle", 0.08);
+      setTimeout(() => this.playTone(659.25, 0.12, "triangle", 0.08), 100);
+      setTimeout(() => this.playTone(783.99, 0.22, "triangle", 0.09), 200);
+    }
+  }
+
   class InputManager {
     constructor(canvas) {
       this.keys = new Set();
@@ -930,6 +1006,7 @@
       this.btnRestart = document.getElementById("btnRestart");
 
       this.input = new InputManager(canvas);
+      this.sound = new SoundManager();
       this.tunnel = new TunnelEnvironment();
       this.obstacles = new ObstacleManager(this.tunnel);
       this.player = new PlayerVehicle(LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.78);
@@ -964,6 +1041,7 @@
         this.btnRestart.addEventListener("click", () => this.reset(this.level, true));
       }
       canvas.addEventListener("pointerdown", () => {
+        this.sound.init();
         if (this.state === GAME_STATES.START || this.state === GAME_STATES.PAUSED) {
           this.setState(GAME_STATES.PLAYING);
         } else if (this.state === GAME_STATES.GAMEOVER) {
@@ -980,6 +1058,7 @@
     }
 
     _onKeyControl(event) {
+      this.sound.init();
       if (event.code === "KeyP" || event.code === "Escape") {
         if (this.state === GAME_STATES.PLAYING) {
           this.setState(GAME_STATES.PAUSED);
@@ -1057,7 +1136,10 @@
       const targetAlpha = this.state === GAME_STATES.PLAYING ? 0 : 1;
       this.overlayAlpha += (targetAlpha - this.overlayAlpha) * Math.min(1, 8 * dt);
 
-      if (this.state !== GAME_STATES.PLAYING) return;
+      if (this.state !== GAME_STATES.PLAYING) {
+        this.sound.updateEngine(false, 0);
+        return;
+      }
 
       const throttle = this.input.throttle;
       // Cruise speed rises gently with distance while staying balanced with visibility
@@ -1078,6 +1160,7 @@
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
       if (this.distance >= this.targetDistance) {
         this.distance = this.targetDistance;
+        this.sound.playVictory();
         this.setState(GAME_STATES.VICTORY);
       } else if (this.timeRemaining <= 0) {
         this.setState(GAME_STATES.GAMEOVER);
@@ -1087,7 +1170,12 @@
         (this.speed - TUNNEL_CONFIG.minSpeed) /
         (TUNNEL_CONFIG.maxSpeed - TUNNEL_CONFIG.minSpeed);
 
+      const prevWarning = this.tunnel.warningTimer;
       this.tunnel.update(dt, this.speed);
+      if (prevWarning <= 0 && this.tunnel.warningTimer > 0) {
+        this.sound.playWarning();
+      }
+      this.sound.updateEngine(true, speedRatio);
       this.player.update(dt, this.input, this.tunnel.getPlayableBounds(), speedRatio);
 
       const { hitObs, dodged } = this.obstacles.update(dt, this.speed, this.player, this.distance);
@@ -1106,10 +1194,12 @@
         );
 
         if (hitObs.type === "barrier") {
+          this.sound.playCollision(true);
           this.health = 0;
           this.setState(GAME_STATES.GAMEOVER);
         } else {
           this.health = Math.max(0, this.health - 34);
+          this.sound.playCollision(this.health <= 0);
           if (this.health <= 0) {
             this.setState(GAME_STATES.GAMEOVER);
           }
