@@ -368,6 +368,10 @@
       this.lightZonePeriod = 1100;
       this.brightZoneLength = 420;
       this.curvePhase = 0;
+      this.warningTimer = 0;
+      this.blackoutTimer = 0;
+      this.blackoutCooldown = 9 + Math.random() * 5;
+      this.flickerPhase = 0;
       this.streaks = Array.from({ length: 18 }, (_, i) => ({
         x: i % 2 === 0
           ? Math.random() * (this.roadLeft - 36)
@@ -386,6 +390,9 @@
       this.lightZonePeriod = level === 2 ? 950 : 1100;
       this.brightZoneLength = level === 2 ? 320 : 420;
       this.curvePhase = 0;
+      this.warningTimer = 0;
+      this.blackoutTimer = 0;
+      this.blackoutCooldown = level === 2 ? 6 + Math.random() * 4 : 10 + Math.random() * 5;
       this.roadCenter = LOGICAL_WIDTH * 0.5;
       this.roadLeft = this.roadCenter - this.roadWidth * 0.5;
       this.roadRight = this.roadCenter + this.roadWidth * 0.5;
@@ -403,6 +410,25 @@
       this.scrollOffset = (this.scrollOffset + speed * dt) % period;
       this.sceneryOffset = (this.sceneryOffset + speed * dt) % 160;
       this.lightZoneOffset = (this.lightZoneOffset + speed * dt) % this.lightZonePeriod;
+      this.flickerPhase += dt * 22;
+
+      // Unpredictable blackout & flashing warning sequence
+      if (this.blackoutTimer > 0) {
+        this.blackoutTimer = Math.max(0, this.blackoutTimer - dt);
+        if (this.blackoutTimer === 0) {
+          this.blackoutCooldown = (this.level === 2 ? 6 : 9) + Math.random() * 6;
+        }
+      } else if (this.warningTimer > 0) {
+        this.warningTimer = Math.max(0, this.warningTimer - dt);
+        if (this.warningTimer === 0) {
+          this.blackoutTimer = (this.level === 2 ? 2.4 : 1.8) + Math.random() * 1.2;
+        }
+      } else {
+        this.blackoutCooldown -= dt;
+        if (this.blackoutCooldown <= 0) {
+          this.warningTimer = 1.25; // Flash warning lights before blackout
+        }
+      }
 
       // Level 2 introduces sharp S-curve turns
       if (this.level === 2) {
@@ -422,19 +448,24 @@
     }
 
     getZoneBrightnessAt(y) {
+      if (this.blackoutTimer > 0) return 0;
+
       // Map screen y to scrolling light-zone phase
       const phase =
         (((this.lightZoneOffset - y) % this.lightZonePeriod) + this.lightZonePeriod) %
         this.lightZonePeriod;
       if (phase > this.brightZoneLength) return 0;
 
+      // Subtle unpredictable flicker on overhead tunnel lights
+      const flicker = 0.88 + Math.sin(this.flickerPhase + y * 0.02) * 0.12;
+
       // Smoothly ramp brightness at the edges of each bright section
       const edge = 70;
-      if (phase < edge) return phase / edge;
+      if (phase < edge) return (phase / edge) * flicker;
       if (phase > this.brightZoneLength - edge) {
-        return (this.brightZoneLength - phase) / edge;
+        return ((this.brightZoneLength - phase) / edge) * flicker;
       }
-      return 1;
+      return flicker;
     }
 
     render(ctx) {
@@ -522,17 +553,26 @@
       ctx.fillRect(this.roadRight, 0, 4, LOGICAL_HEIGHT);
       ctx.shadowBlur = 0;
 
-      // Alternating bright tunnel light sections
-      for (let y = -this.lightZonePeriod + this.lightZoneOffset; y < LOGICAL_HEIGHT + this.brightZoneLength; y += this.lightZonePeriod) {
-        const zoneTop = y - this.brightZoneLength;
-        const zoneGrad = ctx.createLinearGradient(0, zoneTop, 0, y);
-        zoneGrad.addColorStop(0, "rgba(56, 189, 248, 0)");
-        zoneGrad.addColorStop(0.2, "rgba(186, 230, 253, 0.16)");
-        zoneGrad.addColorStop(0.5, "rgba(224, 242, 254, 0.24)");
-        zoneGrad.addColorStop(0.8, "rgba(186, 230, 253, 0.16)");
-        zoneGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
-        ctx.fillStyle = zoneGrad;
-        ctx.fillRect(this.roadLeft, zoneTop, this.roadWidth, this.brightZoneLength);
+      // Flashing warning lights before blackout
+      if (this.warningTimer > 0 && Math.floor(this.warningTimer * 10) % 2 === 0) {
+        ctx.fillStyle = "rgba(245, 158, 11, 0.85)";
+        ctx.fillRect(this.roadLeft - 8, 0, 8, LOGICAL_HEIGHT);
+        ctx.fillRect(this.roadRight, 0, 8, LOGICAL_HEIGHT);
+      }
+
+      // Alternating bright tunnel light sections (dimmed during blackouts)
+      if (this.blackoutTimer <= 0) {
+        for (let y = -this.lightZonePeriod + this.lightZoneOffset; y < LOGICAL_HEIGHT + this.brightZoneLength; y += this.lightZonePeriod) {
+          const zoneTop = y - this.brightZoneLength;
+          const zoneGrad = ctx.createLinearGradient(0, zoneTop, 0, y);
+          zoneGrad.addColorStop(0, "rgba(56, 189, 248, 0)");
+          zoneGrad.addColorStop(0.2, "rgba(186, 230, 253, 0.16)");
+          zoneGrad.addColorStop(0.5, "rgba(224, 242, 254, 0.24)");
+          zoneGrad.addColorStop(0.8, "rgba(186, 230, 253, 0.16)");
+          zoneGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+          ctx.fillStyle = zoneGrad;
+          ctx.fillRect(this.roadLeft, zoneTop, this.roadWidth, this.brightZoneLength);
+        }
       }
     }
 
