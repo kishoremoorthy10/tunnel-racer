@@ -273,6 +273,16 @@
       this.roadLeft = (LOGICAL_WIDTH - this.roadWidth) * 0.5;
       this.roadRight = this.roadLeft + this.roadWidth;
       this.scrollOffset = 0;
+      this.sceneryOffset = 0;
+      this.streaks = Array.from({ length: 18 }, (_, i) => ({
+        x: i % 2 === 0
+          ? Math.random() * (this.roadLeft - 36)
+          : this.roadRight + 36 + Math.random() * (LOGICAL_WIDTH - this.roadRight - 36),
+        y: Math.random() * LOGICAL_HEIGHT,
+        len: 28 + Math.random() * 55,
+        speedMult: 1.15 + Math.random() * 0.45,
+        alpha: 0.12 + Math.random() * 0.22,
+      }));
     }
 
     getPlayableBounds() {
@@ -285,26 +295,70 @@
     update(dt, speed) {
       const period = TUNNEL_CONFIG.dashLength + TUNNEL_CONFIG.dashGap;
       this.scrollOffset = (this.scrollOffset + speed * dt) % period;
+      this.sceneryOffset = (this.sceneryOffset + speed * dt) % 160;
+
+      for (const s of this.streaks) {
+        s.y += speed * s.speedMult * dt;
+        if (s.y - s.len > LOGICAL_HEIGHT) {
+          s.y = -s.len;
+        }
+      }
     }
 
     render(ctx) {
-      // Outer tunnel void
-      ctx.fillStyle = "#050811";
+      // Deep dark tunnel surroundings
+      ctx.fillStyle = "#03050a";
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-      // Tunnel road surface
+      // Scrolling futuristic tunnel ribs & neon wall nodes in dark outer area
+      const ribSpacing = 160;
+      for (let y = -ribSpacing + this.sceneryOffset; y < LOGICAL_HEIGHT + ribSpacing; y += ribSpacing) {
+        // Structural cross-ribs
+        ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
+        ctx.fillRect(0, y, this.roadLeft - TUNNEL_CONFIG.wallThickness, 14);
+        ctx.fillRect(this.roadRight + TUNNEL_CONFIG.wallThickness, y, LOGICAL_WIDTH - this.roadRight, 14);
+
+        // Glowing cyan wall markers
+        ctx.fillStyle = "rgba(56, 189, 248, 0.55)";
+        ctx.fillRect(this.roadLeft - TUNNEL_CONFIG.wallThickness - 14, y + 3, 10, 8);
+        ctx.fillRect(this.roadRight + TUNNEL_CONFIG.wallThickness + 4, y + 3, 10, 8);
+      }
+
+      // Peripheral speed streaks for motion depth
+      ctx.lineWidth = 2;
+      for (const s of this.streaks) {
+        ctx.strokeStyle = `rgba(56, 189, 248, ${s.alpha})`;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x, s.y + s.len);
+        ctx.stroke();
+      }
+
+      // Tunnel road surface with subtle lateral depth shading
       const roadGrad = ctx.createLinearGradient(this.roadLeft, 0, this.roadRight, 0);
-      roadGrad.addColorStop(0, "#0b1220");
-      roadGrad.addColorStop(0.5, "#111c33");
-      roadGrad.addColorStop(1, "#0b1220");
+      roadGrad.addColorStop(0, "#070c16");
+      roadGrad.addColorStop(0.12, "#0d1526");
+      roadGrad.addColorStop(0.5, "#131f38");
+      roadGrad.addColorStop(0.88, "#0d1526");
+      roadGrad.addColorStop(1, "#070c16");
       ctx.fillStyle = roadGrad;
       ctx.fillRect(this.roadLeft, 0, this.roadWidth, LOGICAL_HEIGHT);
 
-      // Scrolling lane dividers
+      // Solid outer road edge lines
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(this.roadLeft + 8, 0);
+      ctx.lineTo(this.roadLeft + 8, LOGICAL_HEIGHT);
+      ctx.moveTo(this.roadRight - 8, 0);
+      ctx.lineTo(this.roadRight - 8, LOGICAL_HEIGHT);
+      ctx.stroke();
+
+      // Scrolling dashed lane dividers
       const laneWidth = this.roadWidth / TUNNEL_CONFIG.laneCount;
       const period = TUNNEL_CONFIG.dashLength + TUNNEL_CONFIG.dashGap;
 
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.38)";
       ctx.lineWidth = 3;
 
       for (let lane = 1; lane < TUNNEL_CONFIG.laneCount; lane++) {
@@ -317,14 +371,43 @@
         }
       }
 
-      // Glowing tunnel walls
+      // Multi-layered glowing tunnel walls
       const wallW = TUNNEL_CONFIG.wallThickness;
-      ctx.fillStyle = "#0ea5e9";
-      ctx.shadowColor = "#38bdf8";
-      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#082f49";
       ctx.fillRect(this.roadLeft - wallW, 0, wallW, LOGICAL_HEIGHT);
       ctx.fillRect(this.roadRight, 0, wallW, LOGICAL_HEIGHT);
+
+      ctx.fillStyle = "#0ea5e9";
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 18;
+      ctx.fillRect(this.roadLeft - 4, 0, 4, LOGICAL_HEIGHT);
+      ctx.fillRect(this.roadRight, 0, 4, LOGICAL_HEIGHT);
       ctx.shadowBlur = 0;
+    }
+
+    renderAtmosphere(ctx, player) {
+      // Top-down darkness fog for limited forward visibility
+      const fogGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT * 0.65);
+      fogGrad.addColorStop(0, "rgba(2, 4, 9, 0.94)");
+      fogGrad.addColorStop(0.45, "rgba(2, 4, 9, 0.55)");
+      fogGrad.addColorStop(1, "rgba(2, 4, 9, 0)");
+      ctx.fillStyle = fogGrad;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT * 0.65);
+
+      // Radial darkness vignette centered slightly ahead of the player
+      const vigGrad = ctx.createRadialGradient(
+        player.x,
+        player.y - 90,
+        140,
+        player.x,
+        player.y - 40,
+        LOGICAL_WIDTH * 0.62
+      );
+      vigGrad.addColorStop(0, "rgba(2, 4, 9, 0)");
+      vigGrad.addColorStop(0.65, "rgba(2, 4, 9, 0.35)");
+      vigGrad.addColorStop(1, "rgba(2, 4, 9, 0.85)");
+      ctx.fillStyle = vigGrad;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     }
   }
 
@@ -406,6 +489,7 @@
         (this.speed - TUNNEL_CONFIG.minSpeed) /
         (TUNNEL_CONFIG.maxSpeed - TUNNEL_CONFIG.minSpeed);
       this.player.render(ctx, speedRatio);
+      this.tunnel.renderAtmosphere(ctx, this.player);
 
       ctx.restore();
     }
