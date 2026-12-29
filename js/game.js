@@ -170,7 +170,13 @@
 
     _renderTutorialPrompt(ctx) {
       let msg = "";
-      if (this.distance < 180) {
+      if (this.level === 2) {
+        if (this.distance < 220) {
+          msg = "LEVEL 2: Narrow lanes & sharp S-curves! Stay inside the neon walls.";
+        } else {
+          return;
+        }
+      } else if (this.distance < 180) {
         msg = "LEVEL 1: Steer with A / D or ← / →. Stay inside the tunnel walls.";
       } else if (this.distance < 420) {
         msg = "WATCH THE LIGHTS: Bright tunnel sections & headlights reveal hazards.";
@@ -315,7 +321,13 @@
 
     _renderTutorialPrompt(ctx) {
       let msg = "";
-      if (this.distance < 180) {
+      if (this.level === 2) {
+        if (this.distance < 220) {
+          msg = "LEVEL 2: Narrow lanes & sharp S-curves! Stay inside the neon walls.";
+        } else {
+          return;
+        }
+      } else if (this.distance < 180) {
         msg = "LEVEL 1: Steer with A / D or ← / →. Stay inside the tunnel walls.";
       } else if (this.distance < 420) {
         msg = "WATCH THE LIGHTS: Bright tunnel sections & headlights reveal hazards.";
@@ -345,14 +357,17 @@
 
   class TunnelEnvironment {
     constructor() {
+      this.level = 1;
       this.roadWidth = LOGICAL_WIDTH * TUNNEL_CONFIG.roadWidthRatio;
-      this.roadLeft = (LOGICAL_WIDTH - this.roadWidth) * 0.5;
-      this.roadRight = this.roadLeft + this.roadWidth;
+      this.roadCenter = LOGICAL_WIDTH * 0.5;
+      this.roadLeft = this.roadCenter - this.roadWidth * 0.5;
+      this.roadRight = this.roadCenter + this.roadWidth * 0.5;
       this.scrollOffset = 0;
       this.sceneryOffset = 0;
       this.lightZoneOffset = 0;
       this.lightZonePeriod = 1100;
       this.brightZoneLength = 420;
+      this.curvePhase = 0;
       this.streaks = Array.from({ length: 18 }, (_, i) => ({
         x: i % 2 === 0
           ? Math.random() * (this.roadLeft - 36)
@@ -362,6 +377,18 @@
         speedMult: 1.15 + Math.random() * 0.45,
         alpha: 0.12 + Math.random() * 0.22,
       }));
+    }
+
+    setLevel(level) {
+      this.level = level;
+      const ratio = level === 2 ? 0.48 : TUNNEL_CONFIG.roadWidthRatio;
+      this.roadWidth = LOGICAL_WIDTH * ratio;
+      this.lightZonePeriod = level === 2 ? 950 : 1100;
+      this.brightZoneLength = level === 2 ? 320 : 420;
+      this.curvePhase = 0;
+      this.roadCenter = LOGICAL_WIDTH * 0.5;
+      this.roadLeft = this.roadCenter - this.roadWidth * 0.5;
+      this.roadRight = this.roadCenter + this.roadWidth * 0.5;
     }
 
     getPlayableBounds() {
@@ -376,6 +403,15 @@
       this.scrollOffset = (this.scrollOffset + speed * dt) % period;
       this.sceneryOffset = (this.sceneryOffset + speed * dt) % 160;
       this.lightZoneOffset = (this.lightZoneOffset + speed * dt) % this.lightZonePeriod;
+
+      // Level 2 introduces sharp S-curve turns
+      if (this.level === 2) {
+        this.curvePhase += dt * (speed / 260);
+        const shift = Math.sin(this.curvePhase) * 145 + Math.sin(this.curvePhase * 1.9) * 55;
+        this.roadCenter = LOGICAL_WIDTH * 0.5 + shift;
+        this.roadLeft = this.roadCenter - this.roadWidth * 0.5;
+        this.roadRight = this.roadCenter + this.roadWidth * 0.5;
+      }
 
       for (const s of this.streaks) {
         s.y += speed * s.speedMult * dt;
@@ -402,20 +438,26 @@
     }
 
     render(ctx) {
+      const isL2 = this.level === 2;
+      const accentHex = isL2 ? "#ec4899" : "#0ea5e9";
+      const glowHex = isL2 ? "#f472b6" : "#38bdf8";
+      const wallFill = isL2 ? "#3b0764" : "#082f49";
+      const nodeRgba = isL2 ? "rgba(236, 72, 153, 0.55)" : "rgba(56, 189, 248, 0.55)";
+
       // Deep dark tunnel surroundings
-      ctx.fillStyle = "#03050a";
+      ctx.fillStyle = isL2 ? "#07030d" : "#03050a";
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
       // Scrolling futuristic tunnel ribs & neon wall nodes in dark outer area
       const ribSpacing = 160;
       for (let y = -ribSpacing + this.sceneryOffset; y < LOGICAL_HEIGHT + ribSpacing; y += ribSpacing) {
         // Structural cross-ribs
-        ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
+        ctx.fillStyle = isL2 ? "rgba(30, 12, 48, 0.75)" : "rgba(15, 23, 42, 0.7)";
         ctx.fillRect(0, y, this.roadLeft - TUNNEL_CONFIG.wallThickness, 14);
         ctx.fillRect(this.roadRight + TUNNEL_CONFIG.wallThickness, y, LOGICAL_WIDTH - this.roadRight, 14);
 
-        // Glowing cyan wall markers
-        ctx.fillStyle = "rgba(56, 189, 248, 0.55)";
+        // Glowing neon wall markers
+        ctx.fillStyle = nodeRgba;
         ctx.fillRect(this.roadLeft - TUNNEL_CONFIG.wallThickness - 14, y + 3, 10, 8);
         ctx.fillRect(this.roadRight + TUNNEL_CONFIG.wallThickness + 4, y + 3, 10, 8);
       }
@@ -423,7 +465,7 @@
       // Peripheral speed streaks for motion depth
       ctx.lineWidth = 2;
       for (const s of this.streaks) {
-        ctx.strokeStyle = `rgba(56, 189, 248, ${s.alpha})`;
+        ctx.strokeStyle = isL2 ? `rgba(236, 72, 153, ${s.alpha})` : `rgba(56, 189, 248, ${s.alpha})`;
         ctx.beginPath();
         ctx.moveTo(s.x, s.y);
         ctx.lineTo(s.x, s.y + s.len);
@@ -469,12 +511,12 @@
 
       // Multi-layered glowing tunnel walls
       const wallW = TUNNEL_CONFIG.wallThickness;
-      ctx.fillStyle = "#082f49";
+      ctx.fillStyle = wallFill;
       ctx.fillRect(this.roadLeft - wallW, 0, wallW, LOGICAL_HEIGHT);
       ctx.fillRect(this.roadRight, 0, wallW, LOGICAL_HEIGHT);
 
-      ctx.fillStyle = "#0ea5e9";
-      ctx.shadowColor = "#38bdf8";
+      ctx.fillStyle = accentHex;
+      ctx.shadowColor = glowHex;
       ctx.shadowBlur = 18;
       ctx.fillRect(this.roadLeft - 4, 0, 4, LOGICAL_HEIGHT);
       ctx.fillRect(this.roadRight, 0, 4, LOGICAL_HEIGHT);
@@ -589,17 +631,18 @@
 
       // Enforce fair minimum vertical spacing from the most recent obstacle
       const lastObs = this.obstacles[this.obstacles.length - 1];
-      const minVerticalGap = 230;
+      const minVerticalGap = this.tunnel.level === 2 ? 185 : 230;
       const hasFairGap = !lastObs || lastObs.y > minVerticalGap;
 
       if (this.spawnTimer <= 0 && hasFairGap) {
         this._spawn();
         // Gradually increase obstacle frequency as distance progresses
         const progress = Math.min(1, distance / 3000);
-        const baseInterval = 1.35 - progress * 0.72; // 1.35s -> 0.63s
-        const jitter = Math.random() * (0.55 - progress * 0.25);
+        const levelMult = this.tunnel.level === 2 ? 0.72 : 1;
+        const baseInterval = (1.35 - progress * 0.72) * levelMult;
+        const jitter = Math.random() * (0.55 - progress * 0.25) * levelMult;
         const speedFactor = speed / TUNNEL_CONFIG.baseSpeed;
-        this.spawnTimer = Math.max(0.42, (baseInterval + jitter) / speedFactor);
+        this.spawnTimer = Math.max(0.32, (baseInterval + jitter) / speedFactor);
       }
 
       let dodged = 0;
@@ -725,6 +768,7 @@
       this.player = new PlayerVehicle(LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.78);
 
       this.speed = TUNNEL_CONFIG.baseSpeed;
+      this.level = 1;
       this.distance = 0;
       this.targetDistance = 1000;
       this.score = 0;
@@ -744,22 +788,29 @@
       window.addEventListener("resize", this._resize);
       window.addEventListener("keydown", this._onRestartKey);
       canvas.addEventListener("pointerdown", () => {
-        if (this.gameOver || this.levelComplete) this.reset();
+        if (this.gameOver) this.reset(this.level);
+        else if (this.levelComplete) this.reset(this.level === 1 ? 2 : 1);
       });
       this._resize();
     }
 
     _onRestartKey(event) {
-      if ((this.gameOver || this.levelComplete) && (event.code === "Space" || event.code === "Enter")) {
-        this.reset();
+      if (event.code === "Space" || event.code === "Enter") {
+        if (this.gameOver) this.reset(this.level);
+        else if (this.levelComplete) this.reset(this.level === 1 ? 2 : 1);
       }
     }
 
-    reset() {
+    reset(nextLevel = this.level) {
+      this.level = nextLevel;
+      this.tunnel.setLevel(nextLevel);
       this.speed = TUNNEL_CONFIG.baseSpeed;
       this.distance = 0;
-      this.score = 0;
-      this.timeRemaining = 60;
+      this.targetDistance = nextLevel === 2 ? 1800 : 1000;
+      if (nextLevel === 1) {
+        this.score = 0;
+      }
+      this.timeRemaining = nextLevel === 2 ? 75 : 60;
       this.health = 100;
       this.shakeTimer = 0;
       this.sparks = [];
@@ -930,9 +981,9 @@
         ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
         ctx.textAlign = "center";
-        ctx.fillStyle = "#38bdf8";
+        ctx.fillStyle = this.level === 2 ? "#ec4899" : "#38bdf8";
         ctx.font = "700 46px system-ui, sans-serif";
-        ctx.fillText("LEVEL 1 COMPLETE", LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.41);
+        ctx.fillText(`LEVEL ${this.level} COMPLETE`, LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.41);
 
         ctx.fillStyle = "#e2e8f0";
         ctx.font = "600 22px system-ui, sans-serif";
@@ -942,10 +993,12 @@
           LOGICAL_HEIGHT * 0.5
         );
 
-        ctx.fillStyle = "#38bdf8";
+        ctx.fillStyle = this.level === 2 ? "#ec4899" : "#38bdf8";
         ctx.font = "500 18px system-ui, sans-serif";
         ctx.fillText(
-          "Press Space / Enter or Click to Play Again",
+          this.level === 1
+            ? "Press Space / Enter or Click for Level 2"
+            : "Press Space / Enter or Click to Play Again",
           LOGICAL_WIDTH * 0.5,
           LOGICAL_HEIGHT * 0.58
         );
@@ -984,7 +1037,13 @@
 
     _renderTutorialPrompt(ctx) {
       let msg = "";
-      if (this.distance < 180) {
+      if (this.level === 2) {
+        if (this.distance < 220) {
+          msg = "LEVEL 2: Narrow lanes & sharp S-curves! Stay inside the neon walls.";
+        } else {
+          return;
+        }
+      } else if (this.distance < 180) {
         msg = "LEVEL 1: Steer with A / D or ← / →. Stay inside the tunnel walls.";
       } else if (this.distance < 420) {
         msg = "WATCH THE LIGHTS: Bright tunnel sections & headlights reveal hazards.";
