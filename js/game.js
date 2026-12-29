@@ -614,14 +614,16 @@
       this.spawnTimer = 0.8;
     }
 
-    _spawn() {
+    _spawn(progress = 0) {
       const laneWidth = this.tunnel.roadWidth / TUNNEL_CONFIG.laneCount;
       const roll = Math.random();
+      // Complexity scales gradually with progress (0 -> 1)
+      const movingChance = 0.15 + progress * 0.45; // 15% -> 60%
 
-      if (roll < 0.22) {
+      if (roll < movingChance * 0.36) {
         // Pattern 1: Moving energy barrier sweeping horizontally across lanes
         const width = laneWidth * 1.15;
-        const speedX = (110 + Math.random() * 80) * (Math.random() < 0.5 ? 1 : -1);
+        const speedX = (105 + progress * 65 + Math.random() * 60) * (Math.random() < 0.5 ? 1 : -1);
         this.obstacles.push({
           type: "moving_barrier",
           x: this.tunnel.roadCenter,
@@ -630,7 +632,7 @@
           height: 30,
           vx: speedX,
         });
-      } else if (roll < 0.42) {
+      } else if (roll < movingChance * 0.7) {
         // Pattern 2: Rotating laser-rotor hazard
         const lane = Math.floor(Math.random() * TUNNEL_CONFIG.laneCount);
         this.obstacles.push({
@@ -642,7 +644,7 @@
           angle: Math.random() * Math.PI * 2,
           rotSpeed: (3.2 + Math.random() * 2.2) * (Math.random() < 0.5 ? 1 : -1),
         });
-      } else if (roll < 0.6) {
+      } else if (roll < movingChance) {
         // Pattern 3: Crossing obstacle sweeping from one side of the tunnel to the other
         const fromLeft = Math.random() < 0.5;
         const startX = fromLeft ? this.tunnel.roadLeft + 32 : this.tunnel.roadRight - 32;
@@ -655,7 +657,7 @@
           height: 36,
           vx: speedX,
         });
-      } else if (roll < 0.76) {
+      } else if (roll < movingChance + 0.18) {
         // Pattern 4: Staggered chicane pair forcing quick lateral S-steering
         const leftLane = Math.floor(Math.random() * (TUNNEL_CONFIG.laneCount - 1));
         const rightLane = leftLane + 1;
@@ -732,9 +734,9 @@
       const hasFairGap = !lastObs || lastObs.y > minVerticalGap;
 
       if (this.spawnTimer <= 0 && hasFairGap) {
-        this._spawn();
+        const progress = Math.min(1, distance / 2500);
+        this._spawn(progress);
         // Gradually increase obstacle frequency as distance progresses
-        const progress = Math.min(1, distance / 3000);
         const levelMult = this.tunnel.level === 2 ? 0.72 : 1;
         const baseInterval = (1.35 - progress * 0.72) * levelMult;
         const jitter = Math.random() * (0.55 - progress * 0.25) * levelMult;
