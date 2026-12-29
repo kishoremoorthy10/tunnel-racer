@@ -508,12 +508,22 @@
       return Math.max(zoneLight, headlight);
     }
 
-    update(dt, speed, player) {
+    update(dt, speed, player, distance) {
       this.spawnTimer -= dt;
-      if (this.spawnTimer <= 0) {
+
+      // Enforce fair minimum vertical spacing from the most recent obstacle
+      const lastObs = this.obstacles[this.obstacles.length - 1];
+      const minVerticalGap = 230;
+      const hasFairGap = !lastObs || lastObs.y > minVerticalGap;
+
+      if (this.spawnTimer <= 0 && hasFairGap) {
         this._spawn();
+        // Gradually increase obstacle frequency as distance progresses
+        const progress = Math.min(1, distance / 3000);
+        const baseInterval = 1.35 - progress * 0.72; // 1.35s -> 0.63s
+        const jitter = Math.random() * (0.55 - progress * 0.25);
         const speedFactor = speed / TUNNEL_CONFIG.baseSpeed;
-        this.spawnTimer = Math.max(0.45, (0.95 + Math.random() * 0.65) / speedFactor);
+        this.spawnTimer = Math.max(0.42, (baseInterval + jitter) / speedFactor);
       }
 
       for (const obs of this.obstacles) {
@@ -667,7 +677,7 @@
       this.tunnel.update(dt, this.speed);
       this.player.update(dt, this.input, this.tunnel.getPlayableBounds());
 
-      if (this.obstacles.update(dt, this.speed, this.player)) {
+      if (this.obstacles.update(dt, this.speed, this.player, this.distance)) {
         this.gameOver = true;
       }
 
