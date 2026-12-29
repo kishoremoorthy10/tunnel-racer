@@ -11,12 +11,12 @@
     wallThickness: 18,
     dashLength: 48,
     dashGap: 42,
-    baseSpeed: 420,
-    minSpeed: 220,
-    maxSpeed: 880,
-    accelRate: 360,
-    brakeRate: 480,
-    dragRate: 140,
+    baseSpeed: 400,
+    minSpeed: 240,
+    maxSpeed: 780,
+    accelLerp: 2.6,
+    brakeLerp: 4.2,
+    coastLerp: 1.4,
   };
 
   class InputManager {
@@ -109,11 +109,13 @@
       this.thrusterPulse = 0;
     }
 
-    update(dt, input, bounds) {
+    update(dt, input, bounds, speedRatio = 0.5) {
       const steer = input.steer;
+      // Slightly sharper handling at higher speeds, with smooth grip
+      const effectiveAccel = this.steerAccel * (0.9 + speedRatio * 0.25);
 
       if (steer !== 0) {
-        this.vx += steer * this.steerAccel * dt;
+        this.vx += steer * effectiveAccel * dt;
       } else {
         // Smoothly damp lateral velocity when no steering input is held
         this.vx -= this.vx * Math.min(1, this.lateralFriction * dt);
@@ -658,24 +660,27 @@
       if (this.gameOver) return;
 
       const throttle = this.input.throttle;
+      // Cruise speed rises gently with distance while staying balanced with visibility
+      const progress = Math.min(1, this.distance / 3000);
+      const cruiseSpeed = TUNNEL_CONFIG.baseSpeed + progress * 140;
+
       if (throttle > 0) {
-        this.speed += TUNNEL_CONFIG.accelRate * dt;
+        this.speed += (TUNNEL_CONFIG.maxSpeed - this.speed) * Math.min(1, TUNNEL_CONFIG.accelLerp * dt);
       } else if (throttle < 0) {
-        this.speed -= TUNNEL_CONFIG.brakeRate * dt;
+        this.speed += (TUNNEL_CONFIG.minSpeed - this.speed) * Math.min(1, TUNNEL_CONFIG.brakeLerp * dt);
       } else {
-        // Gently return toward base cruise speed
-        if (this.speed > TUNNEL_CONFIG.baseSpeed) {
-          this.speed = Math.max(TUNNEL_CONFIG.baseSpeed, this.speed - TUNNEL_CONFIG.dragRate * dt);
-        } else if (this.speed < TUNNEL_CONFIG.baseSpeed) {
-          this.speed = Math.min(TUNNEL_CONFIG.baseSpeed, this.speed + TUNNEL_CONFIG.dragRate * dt);
-        }
+        this.speed += (cruiseSpeed - this.speed) * Math.min(1, TUNNEL_CONFIG.coastLerp * dt);
       }
 
       this.speed = Math.max(TUNNEL_CONFIG.minSpeed, Math.min(TUNNEL_CONFIG.maxSpeed, this.speed));
       this.distance += (this.speed * dt) / 10;
 
+      const speedRatio =
+        (this.speed - TUNNEL_CONFIG.minSpeed) /
+        (TUNNEL_CONFIG.maxSpeed - TUNNEL_CONFIG.minSpeed);
+
       this.tunnel.update(dt, this.speed);
-      this.player.update(dt, this.input, this.tunnel.getPlayableBounds());
+      this.player.update(dt, this.input, this.tunnel.getPlayableBounds(), speedRatio);
 
       if (this.obstacles.update(dt, this.speed, this.player, this.distance)) {
         this.gameOver = true;
