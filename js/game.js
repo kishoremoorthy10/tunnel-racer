@@ -576,10 +576,42 @@
 
     _spawn() {
       const laneWidth = this.tunnel.roadWidth / TUNNEL_CONFIG.laneCount;
-      const isBarrier = Math.random() < 0.4;
+      const roll = Math.random();
 
-      if (isBarrier) {
-        // Stationary road barrier spanning ~1.4 lanes
+      if (roll < 0.25) {
+        // Pattern 1: Moving energy barrier sweeping horizontally across lanes
+        const width = laneWidth * 1.15;
+        const speedX = (110 + Math.random() * 80) * (Math.random() < 0.5 ? 1 : -1);
+        this.obstacles.push({
+          type: "moving_barrier",
+          x: this.tunnel.roadCenter,
+          y: -50,
+          width,
+          height: 30,
+          vx: speedX,
+        });
+      } else if (roll < 0.45) {
+        // Pattern 2: Staggered chicane pair forcing quick lateral S-steering
+        const leftLane = Math.floor(Math.random() * (TUNNEL_CONFIG.laneCount - 1));
+        const rightLane = leftLane + 1;
+        this.obstacles.push(
+          {
+            type: "pod",
+            x: this.tunnel.roadLeft + laneWidth * (leftLane + 0.5),
+            y: -50,
+            width: 44,
+            height: 44,
+          },
+          {
+            type: "pod",
+            x: this.tunnel.roadLeft + laneWidth * (rightLane + 0.5),
+            y: -165,
+            width: 44,
+            height: 44,
+          }
+        );
+      } else if (roll < 0.7) {
+        // Pattern 3: Stationary road barrier spanning ~1.35 lanes
         const width = laneWidth * 1.35;
         const minX = this.tunnel.roadLeft + width * 0.5 + 14;
         const maxX = this.tunnel.roadRight - width * 0.5 - 14;
@@ -592,7 +624,7 @@
           height: 32,
         });
       } else {
-        // Smaller road obstacle (stalled pod / pylon) placed in any lane
+        // Pattern 4: Single stationary road pod
         const lane = Math.floor(Math.random() * TUNNEL_CONFIG.laneCount);
         const jitter = (Math.random() - 0.5) * (laneWidth * 0.35);
         const x = this.tunnel.roadLeft + laneWidth * (lane + 0.5) + jitter;
@@ -648,6 +680,18 @@
       let dodged = 0;
       for (const obs of this.obstacles) {
         obs.y += speed * dt;
+        if (obs.type === "moving_barrier" && !obs.crushed) {
+          obs.x += obs.vx * dt;
+          const minX = this.tunnel.roadLeft + obs.width * 0.5 + 10;
+          const maxX = this.tunnel.roadRight - obs.width * 0.5 - 10;
+          if (obs.x < minX) {
+            obs.x = minX;
+            obs.vx = Math.abs(obs.vx);
+          } else if (obs.x > maxX) {
+            obs.x = maxX;
+            obs.vx = -Math.abs(obs.vx);
+          }
+        }
         if (obs.crushed) {
           obs.crushProgress = Math.min(1, obs.crushProgress + dt * 4.5);
         } else if (!obs.passed && obs.y - obs.height * 0.5 > player.y + player.height * 0.5) {
@@ -716,8 +760,19 @@
         const hw = obs.width * 0.5;
         const hh = obs.height * 0.5;
 
-        // Hazard barrier or road obstacle
-        if (obs.type === "barrier") {
+        // Hazard barrier, moving barrier, or road obstacle
+        if (obs.type === "moving_barrier") {
+          ctx.fillStyle = "#2e1065";
+          ctx.strokeStyle = "#e879f9";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(-hw, -hh, obs.width, obs.height, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#f0abfc";
+          ctx.fillRect(-hw + 8, -3, obs.width - 16, 6);
+        } else if (obs.type === "barrier") {
           ctx.fillStyle = "#1e1b2e";
           ctx.strokeStyle = "#f43f5e";
           ctx.lineWidth = 2.5;
