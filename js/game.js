@@ -908,6 +908,14 @@
     }
   }
 
+  const GAME_STATES = {
+    START: "start",
+    PLAYING: "playing",
+    PAUSED: "paused",
+    GAMEOVER: "gameover",
+    VICTORY: "victory",
+  };
+
   class Game {
     constructor(canvas) {
       this.canvas = canvas;
@@ -932,28 +940,51 @@
       this.health = 100;
       this.shakeTimer = 0;
       this.sparks = [];
-      this.gameOver = false;
-      this.levelComplete = false;
+      this.state = GAME_STATES.START;
+      this.overlayAlpha = 1;
       this.lastTime = 0;
       this.rafId = null;
 
       this._resize = this._resize.bind(this);
       this._loop = this._loop.bind(this);
-      this._onRestartKey = this._onRestartKey.bind(this);
+      this._onKeyControl = this._onKeyControl.bind(this);
 
       window.addEventListener("resize", this._resize);
-      window.addEventListener("keydown", this._onRestartKey);
+      window.addEventListener("keydown", this._onKeyControl);
       canvas.addEventListener("pointerdown", () => {
-        if (this.gameOver) this.reset(this.level);
-        else if (this.levelComplete) this.reset(this.level === 1 ? 2 : 1);
+        if (this.state === GAME_STATES.START || this.state === GAME_STATES.PAUSED) {
+          this.setState(GAME_STATES.PLAYING);
+        } else if (this.state === GAME_STATES.GAMEOVER) {
+          this.reset(this.level);
+        } else if (this.state === GAME_STATES.VICTORY) {
+          this.reset(this.level === 1 ? 2 : 1);
+        }
       });
       this._resize();
     }
 
-    _onRestartKey(event) {
+    setState(nextState) {
+      this.state = nextState;
+    }
+
+    _onKeyControl(event) {
+      if (event.code === "KeyP" || event.code === "Escape") {
+        if (this.state === GAME_STATES.PLAYING) {
+          this.setState(GAME_STATES.PAUSED);
+        } else if (this.state === GAME_STATES.PAUSED) {
+          this.setState(GAME_STATES.PLAYING);
+        }
+        return;
+      }
+
       if (event.code === "Space" || event.code === "Enter") {
-        if (this.gameOver) this.reset(this.level);
-        else if (this.levelComplete) this.reset(this.level === 1 ? 2 : 1);
+        if (this.state === GAME_STATES.START || this.state === GAME_STATES.PAUSED) {
+          this.setState(GAME_STATES.PLAYING);
+        } else if (this.state === GAME_STATES.GAMEOVER) {
+          this.reset(this.level);
+        } else if (this.state === GAME_STATES.VICTORY) {
+          this.reset(this.level === 1 ? 2 : 1);
+        }
       }
     }
 
@@ -970,8 +1001,7 @@
       this.health = 100;
       this.shakeTimer = 0;
       this.sparks = [];
-      this.gameOver = false;
-      this.levelComplete = false;
+      this.setState(GAME_STATES.PLAYING);
       this.player.x = LOGICAL_WIDTH * 0.5;
       this.player.vx = 0;
       this.player.tilt = 0;
@@ -1008,7 +1038,11 @@
     }
 
     update(dt) {
-      if (this.gameOver || this.levelComplete) return;
+      // Smoothly transition overlay opacity for non-playing states
+      const targetAlpha = this.state === GAME_STATES.PLAYING ? 0 : 1;
+      this.overlayAlpha += (targetAlpha - this.overlayAlpha) * Math.min(1, 8 * dt);
+
+      if (this.state !== GAME_STATES.PLAYING) return;
 
       const throttle = this.input.throttle;
       // Cruise speed rises gently with distance while staying balanced with visibility
@@ -1029,9 +1063,9 @@
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
       if (this.distance >= this.targetDistance) {
         this.distance = this.targetDistance;
-        this.levelComplete = true;
+        this.setState(GAME_STATES.VICTORY);
       } else if (this.timeRemaining <= 0) {
-        this.gameOver = true;
+        this.setState(GAME_STATES.GAMEOVER);
       }
 
       const speedRatio =
@@ -1058,11 +1092,11 @@
 
         if (hitObs.type === "barrier") {
           this.health = 0;
-          this.gameOver = true;
+          this.setState(GAME_STATES.GAMEOVER);
         } else {
           this.health = Math.max(0, this.health - 34);
           if (this.health <= 0) {
-            this.gameOver = true;
+            this.setState(GAME_STATES.GAMEOVER);
           }
         }
       }
@@ -1128,69 +1162,103 @@
 
       this.tunnel.renderAtmosphere(ctx, this.player);
 
-      if (!this.gameOver && !this.levelComplete) {
+      if (this.state === GAME_STATES.PLAYING) {
         this._renderTutorialPrompt(ctx);
       }
 
-      if (this.levelComplete) {
-        ctx.fillStyle = "rgba(2, 4, 9, 0.82)";
+      if (this.overlayAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = this.overlayAlpha;
+        ctx.fillStyle = "rgba(2, 4, 9, 0.8)";
         ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-
-        const isFinalVictory = this.level === 2;
         ctx.textAlign = "center";
-        ctx.fillStyle = isFinalVictory ? "#fbbf24" : "#38bdf8";
-        ctx.font = "700 46px system-ui, sans-serif";
-        ctx.fillText(
-          isFinalVictory ? "VICTORY! TUNNEL CONQUERED" : "LEVEL 1 COMPLETE",
-          LOGICAL_WIDTH * 0.5,
-          LOGICAL_HEIGHT * 0.41
-        );
 
-        ctx.fillStyle = "#e2e8f0";
-        ctx.font = "600 22px system-ui, sans-serif";
-        ctx.fillText(
-          `Final Score: ${Math.floor(this.score)}  •  Distance: ${Math.floor(this.distance)} m  •  Time Left: ${Math.ceil(this.timeRemaining)}s`,
-          LOGICAL_WIDTH * 0.5,
-          LOGICAL_HEIGHT * 0.5
-        );
+        if (this.state === GAME_STATES.START) {
+          ctx.fillStyle = "#38bdf8";
+          ctx.font = "800 52px system-ui, sans-serif";
+          ctx.fillText("TUNNEL RACER", LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.38);
 
-        ctx.fillStyle = isFinalVictory ? "#fbbf24" : "#38bdf8";
-        ctx.font = "500 18px system-ui, sans-serif";
-        ctx.fillText(
-          isFinalVictory
-            ? "Press Space / Enter or Click to Play Again"
-            : "Press Space / Enter or Click for Level 2",
-          LOGICAL_WIDTH * 0.5,
-          LOGICAL_HEIGHT * 0.58
-        );
-      } else if (this.gameOver) {
-        ctx.fillStyle = "rgba(2, 4, 9, 0.72)";
-        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "500 20px system-ui, sans-serif";
+          ctx.fillText(
+            "Steer: A / D or ← / →  •  Boost/Brake: W / S or ↑ / ↓  •  Pause: P / Esc",
+            LOGICAL_WIDTH * 0.5,
+            LOGICAL_HEIGHT * 0.48
+          );
 
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#f43f5e";
-        ctx.font = "700 48px system-ui, sans-serif";
-        ctx.fillText(
-          this.timeRemaining <= 0 ? "TIME UP" : "CRASHED",
-          LOGICAL_WIDTH * 0.5,
-          LOGICAL_HEIGHT * 0.43
-        );
+          ctx.fillStyle = "#38bdf8";
+          ctx.font = "600 20px system-ui, sans-serif";
+          ctx.fillText(
+            "Press Space / Enter or Click to Start",
+            LOGICAL_WIDTH * 0.5,
+            LOGICAL_HEIGHT * 0.58
+          );
+        } else if (this.state === GAME_STATES.PAUSED) {
+          ctx.fillStyle = "#38bdf8";
+          ctx.font = "700 46px system-ui, sans-serif";
+          ctx.fillText("PAUSED", LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.44);
 
-        ctx.fillStyle = "#e2e8f0";
-        ctx.font = "600 22px system-ui, sans-serif";
-        ctx.fillText(
-          `Score: ${Math.floor(this.score)}  •  Distance: ${Math.floor(this.distance)} m`,
-          LOGICAL_WIDTH * 0.5,
-          LOGICAL_HEIGHT * 0.51
-        );
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "500 20px system-ui, sans-serif";
+          ctx.fillText(
+            "Press P / Esc, Space, or Click to Resume",
+            LOGICAL_WIDTH * 0.5,
+            LOGICAL_HEIGHT * 0.54
+          );
+        } else if (this.state === GAME_STATES.VICTORY) {
+          const isFinalVictory = this.level === 2;
+          ctx.fillStyle = isFinalVictory ? "#fbbf24" : "#38bdf8";
+          ctx.font = "700 46px system-ui, sans-serif";
+          ctx.fillText(
+            isFinalVictory ? "VICTORY! TUNNEL CONQUERED" : "LEVEL 1 COMPLETE",
+            LOGICAL_WIDTH * 0.5,
+            LOGICAL_HEIGHT * 0.41
+          );
 
-        ctx.fillStyle = "#38bdf8";
-        ctx.font = "500 18px system-ui, sans-serif";
-        ctx.fillText(
-          "Press Space / Enter or Click to Restart",
-          LOGICAL_WIDTH * 0.5,
-          LOGICAL_HEIGHT * 0.59
-        );
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "600 22px system-ui, sans-serif";
+          ctx.fillText(
+            `Final Score: ${Math.floor(this.score)}  •  Distance: ${Math.floor(this.distance)} m  •  Time Left: ${Math.ceil(this.timeRemaining)}s`,
+            LOGICAL_WIDTH * 0.5,
+            LOGICAL_HEIGHT * 0.5
+          );
+
+          ctx.fillStyle = isFinalVictory ? "#fbbf24" : "#38bdf8";
+          ctx.font = "500 18px system-ui, sans-serif";
+          ctx.fillText(
+            isFinalVictory
+              ? "Press Space / Enter or Click to Play Again"
+              : "Press Space / Enter or Click for Level 2",
+            LOGICAL_WIDTH * 0.5,
+            LOGICAL_HEIGHT * 0.58
+          );
+        } else if (this.state === GAME_STATES.GAMEOVER) {
+          ctx.fillStyle = "#f43f5e";
+          ctx.font = "700 48px system-ui, sans-serif";
+          ctx.fillText(
+            this.timeRemaining <= 0 ? "TIME UP" : "CRASHED",
+            LOGICAL_WIDTH * 0.5,
+            LOGICAL_HEIGHT * 0.43
+          );
+
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "600 22px system-ui, sans-serif";
+          ctx.fillText(
+            `Score: ${Math.floor(this.score)}  •  Distance: ${Math.floor(this.distance)} m`,
+            LOGICAL_WIDTH * 0.5,
+            LOGICAL_HEIGHT * 0.51
+          );
+
+          ctx.fillStyle = "#38bdf8";
+          ctx.font = "500 18px system-ui, sans-serif";
+          ctx.fillText(
+            "Press Space / Enter or Click to Restart",
+            LOGICAL_WIDTH * 0.5,
+            LOGICAL_HEIGHT * 0.59
+          );
+        }
+
+        ctx.restore();
       }
 
       ctx.restore();
