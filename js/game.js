@@ -274,6 +274,9 @@
       this.roadRight = this.roadLeft + this.roadWidth;
       this.scrollOffset = 0;
       this.sceneryOffset = 0;
+      this.lightZoneOffset = 0;
+      this.lightZonePeriod = 1100;
+      this.brightZoneLength = 420;
       this.streaks = Array.from({ length: 18 }, (_, i) => ({
         x: i % 2 === 0
           ? Math.random() * (this.roadLeft - 36)
@@ -296,6 +299,7 @@
       const period = TUNNEL_CONFIG.dashLength + TUNNEL_CONFIG.dashGap;
       this.scrollOffset = (this.scrollOffset + speed * dt) % period;
       this.sceneryOffset = (this.sceneryOffset + speed * dt) % 160;
+      this.lightZoneOffset = (this.lightZoneOffset + speed * dt) % this.lightZonePeriod;
 
       for (const s of this.streaks) {
         s.y += speed * s.speedMult * dt;
@@ -303,6 +307,22 @@
           s.y = -s.len;
         }
       }
+    }
+
+    getZoneBrightnessAt(y) {
+      // Map screen y to scrolling light-zone phase
+      const phase =
+        (((this.lightZoneOffset - y) % this.lightZonePeriod) + this.lightZonePeriod) %
+        this.lightZonePeriod;
+      if (phase > this.brightZoneLength) return 0;
+
+      // Smoothly ramp brightness at the edges of each bright section
+      const edge = 70;
+      if (phase < edge) return phase / edge;
+      if (phase > this.brightZoneLength - edge) {
+        return (this.brightZoneLength - phase) / edge;
+      }
+      return 1;
     }
 
     render(ctx) {
@@ -383,6 +403,19 @@
       ctx.fillRect(this.roadLeft - 4, 0, 4, LOGICAL_HEIGHT);
       ctx.fillRect(this.roadRight, 0, 4, LOGICAL_HEIGHT);
       ctx.shadowBlur = 0;
+
+      // Alternating bright tunnel light sections
+      for (let y = -this.lightZonePeriod + this.lightZoneOffset; y < LOGICAL_HEIGHT + this.brightZoneLength; y += this.lightZonePeriod) {
+        const zoneTop = y - this.brightZoneLength;
+        const zoneGrad = ctx.createLinearGradient(0, zoneTop, 0, y);
+        zoneGrad.addColorStop(0, "rgba(56, 189, 248, 0)");
+        zoneGrad.addColorStop(0.2, "rgba(186, 230, 253, 0.16)");
+        zoneGrad.addColorStop(0.5, "rgba(224, 242, 254, 0.24)");
+        zoneGrad.addColorStop(0.8, "rgba(186, 230, 253, 0.16)");
+        zoneGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = zoneGrad;
+        ctx.fillRect(this.roadLeft, zoneTop, this.roadWidth, this.brightZoneLength);
+      }
     }
 
     renderAtmosphere(ctx, player) {
@@ -411,6 +444,110 @@
     }
   }
 
+  class ObstacleManager {
+    constructor(tunnel) {
+      this.tunnel = tunnel;
+      this.obstacles = [];
+      this.spawnTimer = 0.8;
+    }
+
+    reset() {
+      this.obstacles = [];
+      this.spawnTimer = 0.8;
+    }
+
+    _spawn() {
+      const laneWidth = this.tunnel.roadWidth / TUNNEL_CONFIG.laneCount;
+      const lane = Math.floor(Math.random() * TUNNEL_CONFIG.laneCount);
+      const x = this.tunnel.roadLeft + laneWidth * (lane + 0.5);
+      this.obstacles.push({
+        x,
+        y: -50,
+        width: 48,
+        height: 44,
+      });
+    }
+
+    getIlluminationAt(x, y, player) {
+      // 1. Overhead bright tunnel section
+      const zoneLight = this.tunnel.getZoneBrightnessAt(y);
+
+      // 2. Player headlight cone ahead of the car
+      const dy = player.y - y;
+      let headlight = 0;
+      if (dy > 0 && dy < 270) {
+        const halfConeWidth = 36 + dy * 0.28;
+        const dx = Math.abs(x - player.x);
+        if (dx < halfConeWidth) {
+          const distFactor = 1 - dy / 270;
+          const edgeFactor = 1 - dx / halfConeWidth;
+          headlight = Math.min(1, distFactor * 1.45 * Math.min(1, edgeFactor * 1.6));
+        }
+      }
+
+      return Math.max(zoneLight, headlight);
+    }
+
+    update(dt, speed, player) {
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        this._spawn();
+        const speedFactor = speed / TUNNEL_CONFIG.baseSpeed;
+        this.spawnTimer = Math.max(0.45, (0.95 + Math.random() * 0.65) / speedFactor);
+      }
+
+      for (const obs of this.obstacles) {
+        obs.y += speed * dt;
+      }
+
+      this.obstacles = this.obstacles.filter((obs) => obs.y - obs.height < LOGICAL_HEIGHT + 40);
+
+      // Check AABB collision with player
+      const pHalfW = player.width * 0.4;
+      const pHalfH = player.height * 0.4;
+      for (const obs of this.obstacles) {
+        const oHalfW = obs.width * 0.45;
+        const oHalfH = obs.height * 0.45;
+        if (
+          Math.abs(player.x - obs.x) < pHalfW + oHalfW &&
+          Math.abs(player.y - obs.y) < pHalfH + oHalfH
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    render(ctx, player) {
+      for (const obs of this.obstacles) {
+        const light = this.getIlluminationAt(obs.x, obs.y, player);
+        if (light <= 0.04) continue; // Hidden in darkness until illuminated
+
+        ctx.save();
+        ctx.globalAlpha = light;
+        ctx.translate(obs.x, obs.y);
+
+        const hw = obs.width * 0.5;
+        const hh = obs.height * 0.5;
+
+        // Hazard barrier body
+        ctx.fillStyle = "#1e1b2e";
+        ctx.strokeStyle = "#f43f5e";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-hw, -hh, obs.width, obs.height, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Warning stripes
+        ctx.fillStyle = "#fb7185";
+        ctx.fillRect(-hw + 6, -4, obs.width - 12, 8);
+
+        ctx.restore();
+      }
+    }
+  }
+
   class Game {
     constructor(canvas) {
       this.canvas = canvas;
@@ -420,18 +557,41 @@
 
       this.input = new InputManager(canvas);
       this.tunnel = new TunnelEnvironment();
+      this.obstacles = new ObstacleManager(this.tunnel);
       this.player = new PlayerVehicle(LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.78);
 
       this.speed = TUNNEL_CONFIG.baseSpeed;
       this.distance = 0;
+      this.gameOver = false;
       this.lastTime = 0;
       this.rafId = null;
 
       this._resize = this._resize.bind(this);
       this._loop = this._loop.bind(this);
+      this._onRestartKey = this._onRestartKey.bind(this);
 
       window.addEventListener("resize", this._resize);
+      window.addEventListener("keydown", this._onRestartKey);
+      canvas.addEventListener("pointerdown", () => {
+        if (this.gameOver) this.reset();
+      });
       this._resize();
+    }
+
+    _onRestartKey(event) {
+      if (this.gameOver && (event.code === "Space" || event.code === "Enter")) {
+        this.reset();
+      }
+    }
+
+    reset() {
+      this.speed = TUNNEL_CONFIG.baseSpeed;
+      this.distance = 0;
+      this.gameOver = false;
+      this.player.x = LOGICAL_WIDTH * 0.5;
+      this.player.vx = 0;
+      this.player.tilt = 0;
+      this.obstacles.reset();
     }
 
     _resize() {
@@ -447,6 +607,8 @@
     }
 
     update(dt) {
+      if (this.gameOver) return;
+
       const throttle = this.input.throttle;
       if (throttle > 0) {
         this.speed += TUNNEL_CONFIG.accelRate * dt;
@@ -467,6 +629,10 @@
       this.tunnel.update(dt, this.speed);
       this.player.update(dt, this.input, this.tunnel.getPlayableBounds());
 
+      if (this.obstacles.update(dt, this.speed, this.player)) {
+        this.gameOver = true;
+      }
+
       if (this.hudSpeed) {
         this.hudSpeed.textContent = `${Math.round(this.speed * 0.35)} km/h`;
       }
@@ -484,12 +650,39 @@
       ctx.scale(scaleX, scaleY);
 
       this.tunnel.render(ctx);
+      this.obstacles.render(ctx, this.player);
 
       const speedRatio =
         (this.speed - TUNNEL_CONFIG.minSpeed) /
         (TUNNEL_CONFIG.maxSpeed - TUNNEL_CONFIG.minSpeed);
       this.player.render(ctx, speedRatio);
       this.tunnel.renderAtmosphere(ctx, this.player);
+
+      if (this.gameOver) {
+        ctx.fillStyle = "rgba(2, 4, 9, 0.72)";
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#f43f5e";
+        ctx.font = "700 48px system-ui, sans-serif";
+        ctx.fillText("CRASHED", LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.44);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "600 22px system-ui, sans-serif";
+        ctx.fillText(
+          `Distance: ${Math.floor(this.distance)} m`,
+          LOGICAL_WIDTH * 0.5,
+          LOGICAL_HEIGHT * 0.52
+        );
+
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "500 18px system-ui, sans-serif";
+        ctx.fillText(
+          "Press Space / Enter or Click to Restart",
+          LOGICAL_WIDTH * 0.5,
+          LOGICAL_HEIGHT * 0.59
+        );
+      }
 
       ctx.restore();
     }
