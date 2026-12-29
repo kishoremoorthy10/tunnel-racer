@@ -925,6 +925,9 @@
       this.hudHealth = document.getElementById("hudHealth");
       this.hudDistance = document.getElementById("hudDistance");
       this.hudTime = document.getElementById("hudTime");
+      this.btnLevel1 = document.getElementById("btnLevel1");
+      this.btnLevel2 = document.getElementById("btnLevel2");
+      this.btnRestart = document.getElementById("btnRestart");
 
       this.input = new InputManager(canvas);
       this.tunnel = new TunnelEnvironment();
@@ -951,6 +954,15 @@
 
       window.addEventListener("resize", this._resize);
       window.addEventListener("keydown", this._onKeyControl);
+      if (this.btnLevel1) {
+        this.btnLevel1.addEventListener("click", () => this.reset(1, true));
+      }
+      if (this.btnLevel2) {
+        this.btnLevel2.addEventListener("click", () => this.reset(2, true));
+      }
+      if (this.btnRestart) {
+        this.btnRestart.addEventListener("click", () => this.reset(this.level, true));
+      }
       canvas.addEventListener("pointerdown", () => {
         if (this.state === GAME_STATES.START || this.state === GAME_STATES.PAUSED) {
           this.setState(GAME_STATES.PLAYING);
@@ -988,13 +1000,13 @@
       }
     }
 
-    reset(nextLevel = this.level) {
+    reset(nextLevel = this.level, resetScore = nextLevel === 1) {
       this.level = nextLevel;
       this.tunnel.setLevel(nextLevel);
       this.speed = TUNNEL_CONFIG.baseSpeed;
       this.distance = 0;
       this.targetDistance = nextLevel === 2 ? 1800 : 1000;
-      if (nextLevel === 1) {
+      if (resetScore) {
         this.score = 0;
       }
       this.timeRemaining = nextLevel === 2 ? 75 : 60;
@@ -1007,6 +1019,9 @@
       this.player.tilt = 0;
       this.player.damageTimer = 0;
       this.obstacles.reset();
+
+      if (this.btnLevel1) this.btnLevel1.classList.toggle("active", nextLevel === 1);
+      if (this.btnLevel2) this.btnLevel2.classList.toggle("active", nextLevel === 2);
     }
 
     _spawnSparks(x, y, count, color) {
