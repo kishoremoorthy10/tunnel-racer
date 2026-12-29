@@ -544,27 +544,31 @@
         this.spawnTimer = Math.max(0.42, (baseInterval + jitter) / speedFactor);
       }
 
+      let dodged = 0;
       for (const obs of this.obstacles) {
         obs.y += speed * dt;
         if (obs.crushed) {
           obs.crushProgress = Math.min(1, obs.crushProgress + dt * 4.5);
+        } else if (!obs.passed && obs.y - obs.height * 0.5 > player.y + player.height * 0.5) {
+          obs.passed = true;
+          dodged += 1;
         }
       }
 
       this.obstacles = this.obstacles.filter((obs) => obs.y - obs.height < LOGICAL_HEIGHT + 40);
 
       // Sprite-based collision detection (tapered nose + main chassis hull)
-      if (player.damageTimer > 0) return null;
+      if (player.damageTimer > 0) return { hitObs: null, dodged };
 
       for (const obs of this.obstacles) {
         if (obs.crushed) continue;
         if (this._checkSpriteCollision(player, obs)) {
           obs.crushed = true;
           obs.crushProgress = 0;
-          return obs;
+          return { hitObs: obs, dodged };
         }
       }
-      return null;
+      return { hitObs: null, dodged };
     }
 
     _checkSpriteCollision(player, obs) {
@@ -651,9 +655,11 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
+      this.hudScore = document.getElementById("hudScore");
       this.hudSpeed = document.getElementById("hudSpeed");
       this.hudHealth = document.getElementById("hudHealth");
       this.hudDistance = document.getElementById("hudDistance");
+      this.hudTime = document.getElementById("hudTime");
 
       this.input = new InputManager(canvas);
       this.tunnel = new TunnelEnvironment();
@@ -662,6 +668,8 @@
 
       this.speed = TUNNEL_CONFIG.baseSpeed;
       this.distance = 0;
+      this.score = 0;
+      this.timeRemaining = 60;
       this.health = 100;
       this.shakeTimer = 0;
       this.sparks = [];
@@ -690,6 +698,8 @@
     reset() {
       this.speed = TUNNEL_CONFIG.baseSpeed;
       this.distance = 0;
+      this.score = 0;
+      this.timeRemaining = 60;
       this.health = 100;
       this.shakeTimer = 0;
       this.sparks = [];
@@ -747,6 +757,11 @@
 
       this.speed = Math.max(TUNNEL_CONFIG.minSpeed, Math.min(TUNNEL_CONFIG.maxSpeed, this.speed));
       this.distance += (this.speed * dt) / 10;
+      this.score += dt * 15 * (0.5 + (this.speed / TUNNEL_CONFIG.baseSpeed) * 0.5);
+      this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+      if (this.timeRemaining <= 0) {
+        this.gameOver = true;
+      }
 
       const speedRatio =
         (this.speed - TUNNEL_CONFIG.minSpeed) /
@@ -755,7 +770,10 @@
       this.tunnel.update(dt, this.speed);
       this.player.update(dt, this.input, this.tunnel.getPlayableBounds(), speedRatio);
 
-      const hitObs = this.obstacles.update(dt, this.speed, this.player, this.distance);
+      const { hitObs, dodged } = this.obstacles.update(dt, this.speed, this.player, this.distance);
+      if (dodged > 0) {
+        this.score += dodged * 50;
+      }
       if (hitObs) {
         this.shakeTimer = hitObs.type === "barrier" ? 0.35 : 0.2;
         this.player.triggerDamage(0.85);
@@ -789,6 +807,9 @@
       }
       this.sparks = this.sparks.filter((s) => s.life > 0);
 
+      if (this.hudScore) {
+        this.hudScore.textContent = `${Math.floor(this.score)}`;
+      }
       if (this.hudSpeed) {
         this.hudSpeed.textContent = `${Math.round(this.speed * 0.35)} km/h`;
       }
@@ -798,6 +819,10 @@
       }
       if (this.hudDistance) {
         this.hudDistance.textContent = `${Math.floor(this.distance)} m`;
+      }
+      if (this.hudTime) {
+        this.hudTime.textContent = `${Math.ceil(this.timeRemaining)}s`;
+        this.hudTime.classList.toggle("low-health", this.timeRemaining <= 10);
       }
     }
 
@@ -839,14 +864,18 @@
         ctx.textAlign = "center";
         ctx.fillStyle = "#f43f5e";
         ctx.font = "700 48px system-ui, sans-serif";
-        ctx.fillText("CRASHED", LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.44);
+        ctx.fillText(
+          this.timeRemaining <= 0 ? "TIME UP" : "CRASHED",
+          LOGICAL_WIDTH * 0.5,
+          LOGICAL_HEIGHT * 0.43
+        );
 
         ctx.fillStyle = "#e2e8f0";
         ctx.font = "600 22px system-ui, sans-serif";
         ctx.fillText(
-          `Distance: ${Math.floor(this.distance)} m`,
+          `Score: ${Math.floor(this.score)}  •  Distance: ${Math.floor(this.distance)} m`,
           LOGICAL_WIDTH * 0.5,
-          LOGICAL_HEIGHT * 0.52
+          LOGICAL_HEIGHT * 0.51
         );
 
         ctx.fillStyle = "#38bdf8";
