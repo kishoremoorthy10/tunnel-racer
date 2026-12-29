@@ -107,6 +107,11 @@
       this.tilt = 0;
       this.wheelAngle = 0;
       this.thrusterPulse = 0;
+      this.damageTimer = 0;
+    }
+
+    triggerDamage(duration = 0.85) {
+      this.damageTimer = duration;
     }
 
     update(dt, input, bounds, speedRatio = 0.5) {
@@ -144,6 +149,9 @@
       const targetWheelAngle = steer * 0.28;
       this.wheelAngle += (targetWheelAngle - this.wheelAngle) * Math.min(1, 16 * dt);
       this.thrusterPulse += dt * 18;
+      if (this.damageTimer > 0) {
+        this.damageTimer = Math.max(0, this.damageTimer - dt);
+      }
     }
 
     _drawWheel(ctx, x, y, w, h, angle) {
@@ -164,6 +172,14 @@
       ctx.save();
       ctx.translate(this.x, this.y);
       ctx.rotate(this.tilt);
+
+      // Temporary damage flash & micro-jitter
+      if (this.damageTimer > 0) {
+        if (Math.floor(this.damageTimer * 20) % 2 === 0) {
+          ctx.globalAlpha = 0.55;
+        }
+        ctx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
+      }
 
       const hw = this.width * 0.5;
       const hh = this.height * 0.5;
@@ -530,24 +546,54 @@
 
       for (const obs of this.obstacles) {
         obs.y += speed * dt;
+        if (obs.crushed) {
+          obs.crushProgress = Math.min(1, obs.crushProgress + dt * 4.5);
+        }
       }
 
       this.obstacles = this.obstacles.filter((obs) => obs.y - obs.height < LOGICAL_HEIGHT + 40);
 
-      // Check AABB collision with player
-      const pHalfW = player.width * 0.4;
-      const pHalfH = player.height * 0.4;
+      // Sprite-based collision detection (tapered nose + main chassis hull)
+      if (player.damageTimer > 0) return null;
+
       for (const obs of this.obstacles) {
-        const oHalfW = obs.width * 0.45;
-        const oHalfH = obs.height * 0.45;
-        if (
-          Math.abs(player.x - obs.x) < pHalfW + oHalfW &&
-          Math.abs(player.y - obs.y) < pHalfH + oHalfH
-        ) {
-          return true;
+        if (obs.crushed) continue;
+        if (this._checkSpriteCollision(player, obs)) {
+          obs.crushed = true;
+          obs.crushProgress = 0;
+          return obs;
         }
       }
-      return false;
+      return null;
+    }
+
+    _checkSpriteCollision(player, obs) {
+      const oLeft = obs.x - obs.width * 0.5;
+      const oRight = obs.x + obs.width * 0.5;
+      const oTop = obs.y - obs.height * 0.5;
+      const oBottom = obs.y + obs.height * 0.5;
+
+      // 1. Narrower front nose hitbox
+      const noseHalfW = player.width * 0.28;
+      const noseTop = player.y - player.height * 0.48;
+      const noseBottom = player.y - player.height * 0.15;
+      const hitNose =
+        player.x + noseHalfW > oLeft &&
+        player.x - noseHalfW < oRight &&
+        noseBottom > oTop &&
+        noseTop < oBottom;
+
+      // 2. Wider main chassis hitbox
+      const bodyHalfW = player.width * 0.44;
+      const bodyTop = player.y - player.height * 0.15;
+      const bodyBottom = player.y + player.height * 0.46;
+      const hitBody =
+        player.x + bodyHalfW > oLeft &&
+        player.x - bodyHalfW < oRight &&
+        bodyBottom > oTop &&
+        bodyTop < oBottom;
+
+      return hitNose || hitBody;
     }
 
     render(ctx, player) {
@@ -556,8 +602,11 @@
         if (light <= 0.04) continue; // Hidden in darkness until illuminated
 
         ctx.save();
-        ctx.globalAlpha = light;
+        const crushScale = obs.crushed ? 1 - obs.crushProgress * 0.55 : 1;
+        const crushAlpha = obs.crushed ? Math.max(0, 1 - obs.crushProgress) : 1;
+        ctx.globalAlpha = light * crushAlpha;
         ctx.translate(obs.x, obs.y);
+        ctx.scale(1 + (obs.crushed ? obs.crushProgress * 0.35 : 0), crushScale);
 
         const hw = obs.width * 0.5;
         const hh = obs.height * 0.5;
@@ -603,6 +652,7 @@
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
       this.hudSpeed = document.getElementById("hudSpeed");
+      this.hudHealth = document.getElementById("hudHealth");
       this.hudDistance = document.getElementById("hudDistance");
 
       this.input = new InputManager(canvas);
@@ -612,6 +662,9 @@
 
       this.speed = TUNNEL_CONFIG.baseSpeed;
       this.distance = 0;
+      this.health = 100;
+      this.shakeTimer = 0;
+      this.sparks = [];
       this.gameOver = false;
       this.lastTime = 0;
       this.rafId = null;
@@ -637,11 +690,31 @@
     reset() {
       this.speed = TUNNEL_CONFIG.baseSpeed;
       this.distance = 0;
+      this.health = 100;
+      this.shakeTimer = 0;
+      this.sparks = [];
       this.gameOver = false;
       this.player.x = LOGICAL_WIDTH * 0.5;
       this.player.vx = 0;
       this.player.tilt = 0;
+      this.player.damageTimer = 0;
       this.obstacles.reset();
+    }
+
+    _spawnSparks(x, y, count, color) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const spd = 90 + Math.random() * 260;
+        this.sparks.push({
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+          color,
+        });
+      }
     }
 
     _resize() {
@@ -682,12 +755,46 @@
       this.tunnel.update(dt, this.speed);
       this.player.update(dt, this.input, this.tunnel.getPlayableBounds(), speedRatio);
 
-      if (this.obstacles.update(dt, this.speed, this.player, this.distance)) {
-        this.gameOver = true;
+      const hitObs = this.obstacles.update(dt, this.speed, this.player, this.distance);
+      if (hitObs) {
+        this.shakeTimer = hitObs.type === "barrier" ? 0.35 : 0.2;
+        this.player.triggerDamage(0.85);
+        this.speed = Math.max(TUNNEL_CONFIG.minSpeed, this.speed * 0.65);
+        this._spawnSparks(
+          this.player.x,
+          this.player.y - this.player.height * 0.25,
+          hitObs.type === "barrier" ? 26 : 16,
+          hitObs.type === "barrier" ? "#f43f5e" : "#fbbf24"
+        );
+
+        if (hitObs.type === "barrier") {
+          this.health = 0;
+          this.gameOver = true;
+        } else {
+          this.health = Math.max(0, this.health - 34);
+          if (this.health <= 0) {
+            this.gameOver = true;
+          }
+        }
       }
+
+      if (this.shakeTimer > 0) {
+        this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      }
+
+      for (const s of this.sparks) {
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= dt;
+      }
+      this.sparks = this.sparks.filter((s) => s.life > 0);
 
       if (this.hudSpeed) {
         this.hudSpeed.textContent = `${Math.round(this.speed * 0.35)} km/h`;
+      }
+      if (this.hudHealth) {
+        this.hudHealth.textContent = `${this.health}%`;
+        this.hudHealth.classList.toggle("low-health", this.health <= 34);
       }
       if (this.hudDistance) {
         this.hudDistance.textContent = `${Math.floor(this.distance)} m`;
@@ -702,6 +809,11 @@
       ctx.save();
       ctx.scale(scaleX, scaleY);
 
+      if (this.shakeTimer > 0) {
+        const mag = this.shakeTimer * 24;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
       this.tunnel.render(ctx);
       this.obstacles.render(ctx, this.player);
 
@@ -709,6 +821,15 @@
         (this.speed - TUNNEL_CONFIG.minSpeed) /
         (TUNNEL_CONFIG.maxSpeed - TUNNEL_CONFIG.minSpeed);
       this.player.render(ctx, speedRatio);
+
+      // Impact sparks
+      for (const s of this.sparks) {
+        ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
+        ctx.fillStyle = s.color;
+        ctx.fillRect(s.x - 2, s.y - 2, 4, 4);
+      }
+      ctx.globalAlpha = 1;
+
       this.tunnel.renderAtmosphere(ctx, this.player);
 
       if (this.gameOver) {

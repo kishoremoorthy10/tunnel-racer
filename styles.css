@@ -82,6 +82,10 @@ body {
   color: #f8fafc;
 }
 
+.hud-value.low-health {
+  color: #f43f5e;
+}
+
 .controls-hint {
   position: absolute;
   bottom: 12px;
