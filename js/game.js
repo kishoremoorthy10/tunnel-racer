@@ -98,13 +98,14 @@
     constructor(x, y) {
       this.x = x;
       this.y = y;
-      this.width = 46;
-      this.height = 84;
+      this.width = 52;
+      this.height = 92;
       this.vx = 0;
-      this.maxLateralSpeed = 520;
-      this.steerAccel = 2800;
+      this.maxLateralSpeed = 540;
+      this.steerAccel = 2900;
       this.lateralFriction = 10;
       this.tilt = 0;
+      this.wheelAngle = 0;
       this.thrusterPulse = 0;
     }
 
@@ -124,7 +125,7 @@
 
       this.x += this.vx * dt;
 
-      // Clamp vehicle inside tunnel walls
+      // Clamp vehicle inside track boundaries
       const halfW = this.width * 0.5;
       if (this.x - halfW < bounds.left) {
         this.x = bounds.left + halfW;
@@ -134,10 +135,27 @@
         this.vx = 0;
       }
 
-      // Visual banking angle proportional to lateral velocity
-      const targetTilt = (this.vx / this.maxLateralSpeed) * 0.16;
+      // Visual banking angle and front wheel turn angle
+      const targetTilt = (this.vx / this.maxLateralSpeed) * 0.14;
       this.tilt += (targetTilt - this.tilt) * Math.min(1, 14 * dt);
+
+      const targetWheelAngle = steer * 0.28;
+      this.wheelAngle += (targetWheelAngle - this.wheelAngle) * Math.min(1, 16 * dt);
       this.thrusterPulse += dt * 18;
+    }
+
+    _drawWheel(ctx, x, y, w, h, angle) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.fillStyle = "#090d16";
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-w * 0.5, -h * 0.5, w, h, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     render(ctx, speedRatio) {
@@ -148,58 +166,102 @@
       const hw = this.width * 0.5;
       const hh = this.height * 0.5;
 
-      // Thruster flame
-      const flameLen = 14 + speedRatio * 20 + Math.sin(this.thrusterPulse) * 4;
+      // Headlight beams
+      const beamGrad = ctx.createLinearGradient(0, -hh, 0, -hh - 95);
+      beamGrad.addColorStop(0, "rgba(224, 242, 254, 0.28)");
+      beamGrad.addColorStop(1, "rgba(224, 242, 254, 0)");
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 10, -hh + 6);
+      ctx.lineTo(-hw - 12, -hh - 95);
+      ctx.lineTo(hw + 12, -hh - 95);
+      ctx.lineTo(hw - 10, -hh + 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Exhaust / nitro flame
+      const flameLen = 12 + speedRatio * 20 + Math.sin(this.thrusterPulse) * 4;
       const flameGrad = ctx.createLinearGradient(0, hh, 0, hh + flameLen);
       flameGrad.addColorStop(0, "rgba(56, 189, 248, 0.95)");
-      flameGrad.addColorStop(0.5, "rgba(14, 165, 233, 0.6)");
+      flameGrad.addColorStop(0.5, "rgba(14, 165, 233, 0.55)");
       flameGrad.addColorStop(1, "rgba(14, 165, 233, 0)");
 
       ctx.fillStyle = flameGrad;
       ctx.beginPath();
-      ctx.moveTo(-10, hh - 2);
-      ctx.lineTo(10, hh - 2);
+      ctx.moveTo(-9, hh - 2);
+      ctx.lineTo(9, hh - 2);
       ctx.lineTo(0, hh + flameLen);
       ctx.closePath();
       ctx.fill();
 
-      // Vehicle shadow / underglow
-      ctx.shadowColor = "rgba(56, 189, 248, 0.65)";
-      ctx.shadowBlur = 18;
+      // Four wheels (front wheels pivot with steering)
+      this._drawWheel(ctx, -hw + 2, -hh + 22, 9, 18, this.wheelAngle);
+      this._drawWheel(ctx, hw - 2, -hh + 22, 9, 18, this.wheelAngle);
+      this._drawWheel(ctx, -hw + 2, hh - 20, 10, 20, 0);
+      this._drawWheel(ctx, hw - 2, hh - 20, 10, 20, 0);
 
-      // Main chassis
-      ctx.fillStyle = "#0f172a";
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2.5;
+      // Car underglow
+      ctx.shadowColor = "rgba(56, 189, 248, 0.55)";
+      ctx.shadowBlur = 16;
+
+      // Main aerodynamic body
+      const bodyGrad = ctx.createLinearGradient(-hw, 0, hw, 0);
+      bodyGrad.addColorStop(0, "#0284c7");
+      bodyGrad.addColorStop(0.5, "#38bdf8");
+      bodyGrad.addColorStop(1, "#0284c7");
+
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = "#e0f2fe";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(0, -hh);
-      ctx.lineTo(hw, -hh + 22);
-      ctx.lineTo(hw - 3, hh - 8);
-      ctx.lineTo(hw - 12, hh);
-      ctx.lineTo(-hw + 12, hh);
-      ctx.lineTo(-hw + 3, hh - 8);
-      ctx.lineTo(-hw, -hh + 22);
+      ctx.lineTo(hw - 7, -hh + 14);
+      ctx.lineTo(hw - 4, hh - 10);
+      ctx.lineTo(hw - 10, hh);
+      ctx.lineTo(-hw + 10, hh);
+      ctx.lineTo(-hw + 4, hh - 10);
+      ctx.lineTo(-hw + 7, -hh + 14);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
       ctx.shadowBlur = 0;
 
-      // Cockpit canopy
-      ctx.fillStyle = "#38bdf8";
+      // Center racing stripe
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-4, -hh + 8, 8, this.height - 16);
+
+      // Windshield & cockpit
+      ctx.fillStyle = "#0b1120";
+      ctx.strokeStyle = "#7dd3fc";
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(0, -hh + 18);
-      ctx.lineTo(hw * 0.45, -2);
-      ctx.lineTo(hw * 0.35, 18);
-      ctx.lineTo(-hw * 0.35, 18);
-      ctx.lineTo(-hw * 0.45, -2);
+      ctx.moveTo(-hw + 12, -14);
+      ctx.lineTo(hw - 12, -14);
+      ctx.lineTo(hw - 15, 16);
+      ctx.lineTo(-hw + 15, 16);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+
+      // Rear wing / spoiler
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-hw + 4, hh - 10, this.width - 8, 7, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Headlights
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(-hw + 10, -hh + 8, 6, 4);
+      ctx.fillRect(hw - 16, -hh + 8, 6, 4);
 
       // Rear brake / tail lights
       ctx.fillStyle = "#f43f5e";
-      ctx.fillRect(-hw + 8, hh - 6, 8, 4);
-      ctx.fillRect(hw - 16, hh - 6, 8, 4);
+      ctx.fillRect(-hw + 9, hh - 5, 8, 3);
+      ctx.fillRect(hw - 17, hh - 5, 8, 3);
 
       ctx.restore();
     }
