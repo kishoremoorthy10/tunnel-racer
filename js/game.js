@@ -1133,28 +1133,33 @@
       }
 
       if (this.levelComplete) {
-        ctx.fillStyle = "rgba(2, 4, 9, 0.76)";
+        ctx.fillStyle = "rgba(2, 4, 9, 0.82)";
         ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
+        const isFinalVictory = this.level === 2;
         ctx.textAlign = "center";
-        ctx.fillStyle = this.level === 2 ? "#ec4899" : "#38bdf8";
+        ctx.fillStyle = isFinalVictory ? "#fbbf24" : "#38bdf8";
         ctx.font = "700 46px system-ui, sans-serif";
-        ctx.fillText(`LEVEL ${this.level} COMPLETE`, LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.41);
+        ctx.fillText(
+          isFinalVictory ? "VICTORY! TUNNEL CONQUERED" : "LEVEL 1 COMPLETE",
+          LOGICAL_WIDTH * 0.5,
+          LOGICAL_HEIGHT * 0.41
+        );
 
         ctx.fillStyle = "#e2e8f0";
         ctx.font = "600 22px system-ui, sans-serif";
         ctx.fillText(
-          `Score: ${Math.floor(this.score)}  •  Time Left: ${Math.ceil(this.timeRemaining)}s`,
+          `Final Score: ${Math.floor(this.score)}  •  Distance: ${Math.floor(this.distance)} m  •  Time Left: ${Math.ceil(this.timeRemaining)}s`,
           LOGICAL_WIDTH * 0.5,
           LOGICAL_HEIGHT * 0.5
         );
 
-        ctx.fillStyle = this.level === 2 ? "#ec4899" : "#38bdf8";
+        ctx.fillStyle = isFinalVictory ? "#fbbf24" : "#38bdf8";
         ctx.font = "500 18px system-ui, sans-serif";
         ctx.fillText(
-          this.level === 1
-            ? "Press Space / Enter or Click for Level 2"
-            : "Press Space / Enter or Click to Play Again",
+          isFinalVictory
+            ? "Press Space / Enter or Click to Play Again"
+            : "Press Space / Enter or Click for Level 2",
           LOGICAL_WIDTH * 0.5,
           LOGICAL_HEIGHT * 0.58
         );
